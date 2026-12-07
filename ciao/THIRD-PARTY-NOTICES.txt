@@ -46,3 +46,9 @@ Ciao 1.3 adds authored PQ/HLG EOTF, gamut conversion and Reinhard SDR tone
 mapping in its native shader, 10-bit software-frame upload, display color
 queries and SDR rendition preference. The equations follow published color
 standards; no additional runtime library or proprietary HDR asset is used.
+
+Ciao 1.4 original pizza-box artwork and rewritten user documentation:
+copyright Tiwa, 2026, CC BY-NC 4.0. See LICENSES.txt for exact scope and
+licenses/ciao_assets_cc-by-nc-4.0.txt for its complete text. This separate
+artwork/doc licence does not restrict GPL-covered application code.
+The icon and guide changes are original authored work, not copied assets.

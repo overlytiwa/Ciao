@@ -1,3 +1,49 @@
+Ciao 1.4.0 verification - 7 December 2026
+
+User follow-up: the user confirmed that PC control now works wirelessly.
+This confirms actual input beyond the 1.3.1 native Ready handshake record.
+
+Home/recent-app input fix
+  In Control mode, the displayed phone's edges now hit-test as client input,
+  instead of starting a Windows resize. Ctrl+Alt retains window move/resize.
+  The native phone_frame_preview regression checks Mirror bottom-resize,
+  Control bottom-edge client hit-test, press/move/release delivery from
+  >99% screen height, and F6/F7 Home/Recent Apps callbacks. It passes on
+  Intel HD 520 along with geometry, fullscreen/rotation and transition tests.
+  Navigation commands send a bottom-edge upward gesture, holding before
+  release for Recent Apps. This command's effect on the phone still needs
+  the user's confirmation in 1.4.0. All five native CTest suites pass.
+
+Artwork, documentation, licences and publication
+  The pizza slice is original hand-authored SVG polygon artwork, exported
+  to nine ICO sizes. Transparent corners are checked; no image generation,
+  tracing or reference-image pixels are used. The small tray version has
+  simplified geometry. The README and guides describe everyday use.
+  Publisher metadata is Tiwa. The code retains GPL-compatible upstream
+  licences; the combined program is GPL-3.0-or-later. Original Ciao artwork
+  and rewritten user docs have a separate CC BY-NC 4.0 licence. Setup shows
+  both complete texts and installs them plus all third-party notices.
+  The source package/export filter excludes AI instruction files, local
+  pairing/key/certificate/log files, editor state and build directories.
+  The GitHub repository is overlytiwa/Ciao. The workflow builds/tests main
+  and version tags, and creates a release from a successful matching tag.
+  Its actual remote result is recorded separately in release-verification.
+
+Signing
+  No publicly trusted certificate was provided. Current binaries remain
+  unsigned; Tiwa publisher metadata is not a verified Windows signature.
+  Signing support is prepared for a trusted certificate, including staged
+  Ciao.exe, Setup, its uninstaller and timestamp/verification. Signing keys
+  are excluded from exports. This optional path was parsed/reviewed but
+  cannot be verified end-to-end without the real certificate.
+
+Physical acceptance pending for this update
+  Home swipe, pause-to-open Recent Apps, F6/F7; screenshots for the public
+  README; long-run recovery and other iPhone/iOS combinations. Previously
+  recorded HDR/media and mirroring behavior is unchanged by this input fix.
+
+Historical verification
+------------------------------------------------------------
 Ciao 1.3.1 Wi-Fi control fix verification - 7 December 2026
 
 Root causes found on the physical iPhone 12 (iOS 27.2.1)

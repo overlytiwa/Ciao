@@ -1,3 +1,5 @@
+> Preserved upstream MirrorDock documentation. For Ciao, use the [current user README](README.md).
+
 <div align="center">
 
 <img src="docs/images/mirror_dock_logo.svg" width="120" alt="MirrorDock">

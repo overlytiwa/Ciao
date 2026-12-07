@@ -1,3 +1,28 @@
+# Ciao changelog
+
+## 1.4.0 - 2026-12-07
+
+- Phone input receives the bottom edge in Control mode; Ctrl+Alt preserves Windows resize/move.
+- Home and Recent Apps commands, F6/F7 and middle-click Home.
+- Original hand-drawn pizza slice in the box icon, including the small tray icon.
+- General user guide, usage-first README and separate code / artwork-documentation licences.
+- Tiwa publisher metadata and optional trusted Authenticode signing support.
+- Clean GitHub source export and Windows build/release automation for version tags.
+
+## 1.3.1 - 2026-12-07
+
+- Fixed native Wi-Fi phone discovery and the encrypted service heartbeat.
+- Wireless control confirmed by the user on iPhone 12 / iOS 27.2.1.
+
+## 1.3.0 - 2026-12-06
+
+- HDR10/HLG-to-SDR conversion and Prefer SDR video compatibility setting.
+
+## Preserved upstream MirrorDock history
+
+The entries below describe upstream MirrorDock, including features/signing
+that Ciao does not ship. They are retained as historical attribution.
+
 # Changelog
 
 All releases of MirrorDock. Up to 1.6 the program was published as *UxPlay for Windows (native)*; the tags keep the `win-native-` prefix.

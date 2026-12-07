@@ -1,11 +1,11 @@
 Ciao - Control your iPhone over Wi-Fi
 
 Start here
-You need a one-time USB setup. After that, Ciao can try sending mouse and
-keyboard input over the same Wi-Fi as your iPhone. Wi-Fi control is still
-experimental: an iPhone can allow screen mirroring but refuse the separate
-developer service used for input. A saved pairing alone does not prove
-wireless control works. USB is the fallback if that happens.
+Ciao supports mouse and keyboard control over the same Wi-Fi as your
+iPhone after one trusted USB setup. Wireless control has been confirmed
+on iPhone 12 / iOS 27.2.1. Other phone and iOS combinations may differ;
+USB remains available as a fallback. A saved pairing is one setup step,
+so finish the actual unplugged click/typing test before relying on it.
 
 Most important: KEEP A LIVE MIRRORED PICTURE OPEN while testing Control
 from PC. Selecting Control when Ciao is only listening arms the feature;
@@ -169,12 +169,10 @@ Useful information to report
   USB clicks/typing work, whether unplugged clicks/typing work, and the
   latest remote-control error from Open log. Do not share pairing-key files.
 
-What was physically verified for 1.3.1
-  Apple device service reported 0 USB devices and 0 network devices.
-  Windows DNS-SD found the phone; the existing encrypted pairing and phone
-  identity checks passed. Control reached Ready over Wi-Fi in 3.8 seconds
-  and remained connected for 25 seconds. No clicks or keys were injected.
-  The user subsequently confirmed that wireless control works.
+Compatibility
+  Wireless control has been confirmed by a user on iPhone 12 / iOS 27.2.1.
+  The detailed verification report is included in the installation folder.
+  Updates to iOS or device-management settings can affect developer services.
 
 Reference instructions
   Apple Devices Wi-Fi connection:
