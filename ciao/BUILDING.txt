@@ -1,0 +1,87 @@
+Ciao - reproducible native build
+
+Base: https://github.com/bestkakkoii/MirrorDock
+Pinned commit: a9ac769a14bc65eed5b5657a706fb1a3cbd4ee5a
+The modified source is included, so rebuilding does not track a moving branch.
+
+Requirements on the build computer:
+  Windows 11 x64
+  MSYS2 CLANG64, Clang/libc++ 23.1.6, CMake 4.5.1, Ninja 1.13.2
+  Inno Setup 6
+  PowerShell 7
+
+In the MSYS2 CLANG64 terminal install the build packages:
+  pacman -S --needed mingw-w64-clang-x86_64-toolchain \
+    mingw-w64-clang-x86_64-cmake mingw-w64-clang-x86_64-ninja \
+    mingw-w64-clang-x86_64-pkgconf mingw-w64-clang-x86_64-libtool \
+    base-devel nasm git autoconf automake-wrapper libtool
+
+From the extracted Ciao source folder, in PowerShell:
+  pwsh -NoProfile -File .\ciao\Build.ps1 -MsysRoot C:\msys64
+
+The command builds the pinned static media libraries, the app and tests,
+runs the geometry, UI text, pinned-certificate/storage, GPU HDR color
+and SDR playlist tests,
+checks that every imported DLL is a Windows system component, stages the
+licences and complete source, and invokes Inno Setup. Results:
+  dist\Ciao.exe
+  dist\CiaoSetup.exe
+  dist\Ciao-source.zip
+
+After the first successful dependency build, use -SkipDependencies to rebuild
+only Ciao and the installer. Use -InnoCompiler to override ISCC.exe's path.
+
+ciao/dependencies.csv pins and SHA-256-checks every dependency source archive.
+ciao/vendor includes all four archives (FFmpeg, OpenSSL, libplist, zlib). ciao/toolchain-packages.txt
+records every MSYS2 package used for the delivered binaries. The target is
+x86-64-v2; AVX2 is not required. All non-Windows libraries are linked statically.
+The host's Windows D3DCompile implementation compiles the original Shader
+Model 5 HLSL at build time; a Windows SDK is not needed. fxc_compat.c is a
+build-only helper and is not a runtime dependency.
+
+The authored artwork is in ciao/assets/Ciao.svg and Ciao-tray.svg. To re-export
+the multi-size ICO, run ciao/assets/export_icon.py with Python and Pillow.
+The ICO is already in source; an ordinary app rebuild needs no drawing tools.
+
+Testing:
+  ctest --test-dir work\build\win_native --output-on-failure
+  python ciao\tests\test_airplay_media.py --work-dir work
+  work\build\win_native\engine_smoke_test.exe <Annex-B H.264 or HEVC with AUD> h264 30 auto quiet en
+  Ciao.exe --refresh       (exercise socket/advertisement recovery)
+  Ciao.exe --disconnect    (exercise session teardown)
+
+The optional AirPlay integration test needs Python 3 and an ffmpeg CLI
+on the build computer only. It generates its own 20-second H.264/AAC HLS
+fixture, serves a gzip playlist on loopback, and sends real AirPlay HTTP
+play/pause/seek/stop requests into an isolated test receiver. It neither
+advertises nor changes the installed receiver.
+
+For physical acceptance use iPhone 12 and Intel HD Graphics 520 on Windows 11.
+Check discovery, speech/audio synchronization, portrait/landscape changes,
+at least five disconnect/reconnect cycles, playback-window close, tray Quit,
+sleep/resume, Wi-Fi reconnect/change, audio-device change and idle resource
+release. Actual test outcomes are in the accompanying verification report.
+
+
+Phone-frame checks: work\build\win_native\phone_frame_tests.exe
+Native PNG preview: work\build\win_native\phone_frame_preview.exe <input.png> iPhone13,2 <output.png>
+
+HDR checks (build computer only; ffmpeg CLI with libx265 for generation):
+  work\build\win_native\display_color_probe.exe
+  work\build\win_native\hdr_color_tests.exe
+  python ciao\tests\make_hdr_fixture.py work\hls-hdr-pq --transfer pq
+  python ciao\tests\make_hdr_fixture.py work\hls-hdr-hlg --transfer hlg
+  python ciao\tests\test_airplay_media.py --work-dir work --fixture-dir work\hls-hdr-pq --expect-video pq
+  python ciao\tests\test_airplay_media.py --work-dir work --fixture-dir work\hls-hdr-hlg --expect-video hlg
+  python ciao\tests\test_airplay_media.py --work-dir work --alternate-hdr work\hls-hdr-pq --prefer-sdr --expect-video h264
+The last command uses the SDR fixture created by the ordinary AirPlay test
+and the generated HDR alternative. Test media is synthetic and generated
+locally; the application does not require ffmpeg.exe or these test tools.
+
+Read-only physical Wi-Fi diagnostics (no pairing changes or phone input):
+  work\build\win_native\wifi_control_probe.exe "$env:LOCALAPPDATA\Ciao\developer_disk_image"
+Optional input-service handshake check, with the phone awake and USB unplugged:
+  work\build\win_native\wifi_control_probe.exe "$env:LOCALAPPDATA\Ciao\developer_disk_image" --control
+The second command starts/stops the developer control session, sends no
+clicks or keys, and checks that Ready persists for 25 seconds. Developer
+support preparation may run if the phone does not already have it.

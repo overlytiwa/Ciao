@@ -1,0 +1,3 @@
+MirrorDock upstream: https://github.com/bestkakkoii/MirrorDock
+Pinned commit: a9ac769a14bc65eed5b5657a706fb1a3cbd4ee5a
+Ciao modifications: 2026-12-06

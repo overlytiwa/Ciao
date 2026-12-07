@@ -1,0 +1,248 @@
+Ciao 1.3.1 Wi-Fi control fix verification - 7 December 2026
+
+Root causes found on the physical iPhone 12 (iOS 27.2.1)
+  The old DnsQuery_UTF8 call with DNS_QUERY_MULTICAST_ONLY returned Windows
+  error 160 and zero PTR records. A side-by-side native DnsServiceBrowse
+  probe found the phone's advertised service. Ciao now uses Windows DNS-SD
+  browse/resolve, including numeric IPv4 and scoped link-local IPv6 routes.
+  This uses Windows itself and does not require a Bonjour installation.
+
+  After fixing discovery, trusted Wi-Fi TLS and device identity succeeded,
+  but the developer tunnel closed with an unexpected EOF. Ciao had not
+  started/answered the Wi-Fi lockdown heartbeat. It now opens a pinned TLS
+  heartbeat connection, answers Marco with Polo, keeps it alive for the
+  owning session, and shuts down/joins the worker on teardown. USB behavior
+  is unchanged. Authentication/certificate checks remain enforced.
+
+Physical result with the cable unplugged
+  Apple device service: 0 USB and 0 network devices. DNS-SD: two Wi-Fi
+  address candidates. The existing encrypted pairing and saved phone
+  identity checks passed. Control selected Wi-Fi and reached Ready in
+  3768 ms. The live session stayed Ready for 25 seconds, then the diagnostic
+  ended it. No clicks, drags or keys were sent. This proves unplugged
+  discovery, trust, developer tunnel and input-service readiness on this
+  phone; actual physical response to mouse/keyboard input is still pending.
+
+User feedback and diagnostics
+  With Control selected, the tray now shows PC control: Ready / Not ready,
+  so the one-time Windows Ready notification is not the only status cue.
+  Discovery/connection errors are preserved in the log; no-device notices
+  show the actual failed stage. The Wi-Fi guide explains that preparation
+  and downloading happen only when developer support is missing.
+
+Validation and delivery
+  All five native CTest suites pass, including TLS certificate acceptance,
+  mismatched-certificate rejection and encrypted pairing storage. The build
+  runs these suites before packaging. Corresponding source, all four pinned
+  vendor archives, Windows-only runtime imports, version/architecture/icon
+  resources and every installer payload are checked at publication. The
+  update is provided for the user to install; the running installation was
+  not replaced by the agent. Startup/firewall installation actions are
+  unchanged. The HDR renderer is unchanged from the verified 1.3.0 release.
+
+Still required: unplugged user clicks/drag/typing in the updated app;
+longer idle/reconnect, sleep and Wi-Fi-change recovery; other phone/iOS
+versions. Existing physical mirroring/gallery results and HDR/SDR tests
+remain recorded below. Wireless input is not claimed solely from Ready.
+
+Protocol/API references consulted (independent native implementation)
+  https://learn.microsoft.com/en-us/windows/win32/api/windns/nf-windns-dnsservicebrowse
+  https://learn.microsoft.com/en-us/windows/win32/api/windns/nf-windns-dnsserviceresolve
+  https://learn.microsoft.com/en-us/windows/win32/dns/dns-constants
+  https://github.com/doronz88/pymobiledevice3/blob/master/pymobiledevice3/lockdown.py
+
+Previous verification (historical record)
+------------------------------------------------------------
+Ciao 1.3.0 HDR / SDR compatibility verification - 6 December 2026
+
+Host: Windows 11 x64, Intel HD Graphics 520. Read-only DXGI and Windows
+advanced-color queries report an 8-bit SDR output (DXGI color space 0),
+advanced color unsupported and disabled. The GPU separately reports HEVC
+Main10 hardware decoding support. No Windows display settings were changed.
+
+Changes in this release
+  Incoming PQ/HDR10 and HLG frames retain transfer, primaries, matrix,
+  range, bit depth and available peak-brightness metadata. D3D11 performs
+  HDR-to-SDR brightness mapping and BT.2020-to-BT.709 conversion. The
+  output remains SDR, including on an HDR display. Ten-bit CPU YUV420 and
+  P010 frames are supported as fallback, alongside hardware P010 surfaces.
+
+  Prefer SDR video (compatibility) is a saved tray checkbox. It renews
+  discovery with H.264 and a capped mirror size; HLS selection prefers an
+  SDR/H.264 rendition up to 1080p. The protocol playlist filter handles
+  video-first and audio-first CODECS lists, AVC1/AVC3, and retains the
+  original HDR-only playlist if no suitable SDR alternative is offered.
+  HDR-only input can still use automatic conversion. Reconnect after
+  toggling the option. The receiver name, phone appearance and control
+  setup from prior releases are retained.
+
+Native verification on this host
+  All five CTest suites pass: phone geometry, UI text, Wi-Fi transport,
+  actual GPU HDR pixels and SDR playlist filtering. The GPU pixel test
+  uses known ten-bit limited-range gray values, real shader presentation
+  and readback. PQ planar/P010 and container-metadata fallback give
+  [0,157,191,255]; HLG gives [0,124,191,255]; ten-bit SDR passthrough gives
+  [0,64,128,255]. Levels stay monotonic and neutral within tolerance.
+
+  Real isolated AirPlay HTTP/HLS tests pass with generated 20-second media
+  and WASAPI audio. PQ HEVC Main10: 359 frames decoded, 173 presented.
+  HLG HEVC Main10: 359 decoded, 172 presented. Both use Intel D3D11VA and
+  log the matching GPU HDR-to-SDR conversion. A mixed PQ HEVC / SDR H.264
+  master playlist with SDR preference selects H.264: 459 decoded, 228
+  presented. All three pass play, pause with stable position, seek to 8 s,
+  new video frames after seek, resume and stop. Malformed rate and local
+  file URLs are rejected. These tests do not advertise a second receiver
+  or change the running installed Ciao. Test media is synthetic, not an
+  Apple TV movie; subjective quality and lip sync are separate checks.
+
+Packaging and review
+  The reproducible Build.ps1 command builds and runs the five native test
+  suites, validates Windows-only DLL imports, stages complete corresponding
+  source and licences, then compiles CiaoSetup.exe with Inno Setup. The
+  final release check compares every archived source file with the source
+  tree, verifies all four pinned vendor archives, verifies every staged
+  installer payload in the successful Inno log, and checks AMD64 GUI,
+  version 1.3.0 and the nine icon sizes. HDR-TEST.txt is bundled and linked
+  from the Start menu. The public release-verification.json records these
+  results. Installer startup/firewall actions are unchanged from the
+  previously verified installation. This release was not auto-installed
+  and the user's installed receiver was not restarted.
+
+Physical checks still required for this release
+  The same Apple TV title must be retried from the iPhone app's AirPlay
+  button, first with SDR preference enabled and then disabled, stopping
+  and reconnecting between runs. See HDR-TEST.txt. The user's earlier
+  confirmation proves screen mirroring and gallery playback work, but
+  not Apple TV playback. An error before any video reaches Ciao cannot
+  be corrected by a local pixel conversion. The generic format message
+  alone does not identify HDR or protection as its cause. Protected
+  FairPlay titles remain unsupported; this update does not decrypt them.
+  Dolby Vision dynamic metadata is not processed. A compatible HDR10 or
+  HLG base layer is required for this conversion.
+
+  Also pending: subjective speech sync; rotation and repeated physical
+  connections after this renderer change; sleep/Wi-Fi interruption and
+  recovery; HTTPS/CDN media paths; actual trusted USB and unplugged Wi-Fi
+  phone input. Prior physical results and outstanding acceptance checks
+  are retained below. No signing certificate was supplied.
+
+Previous verification (historical record)
+------------------------------------------------------------
+Ciao 1.2.1 guide update verification - 6 December 2026
+
+Changes: a separate 12-step WIFI-CONTROL.txt guide, direct access in the
+tray and Start menu, clearer pairing messages, a prompt to start a live
+mirror when control is selected while listening, and accurate Wi-Fi/USB
+transport wording in control logs. The guide covers USB Trust, Apple's
+Wi-Fi device option, Developer Mode and its restart confirmation, USB input
+verification, unplugged input verification, and specific failure cases.
+No media protocol, decoding, rendering or firewall behavior changed.
+
+The native build and all three CTest suites pass. The Inno Setup build
+includes both guides, the app, icon, notices, licences and corresponding
+source. Runtime import and source archive checks pass. This update was not
+installed by the agent; the user's running receiver was left in place.
+The guide menu and prompts were compiled and reviewed but not exercised
+in the installed receiver. Physical USB/Wi-Fi input is still unverified.
+
+User follow-up on installed 1.2.0
+The user confirms screen mirroring and gallery videos work. Only Apple TV
+video playback fails with an iPhone format error. The local log shows live
+gallery H.264 1920x1080 hardware decoding, presented frames, and decoded/
+played audio without audio decode failures. Apple TV attempts supplied no
+video to render. This does not establish the cause of the sender's generic
+format error; the new HDR/SDR tests below provide a controlled comparison. Subjective lip sync remains a
+physical acceptance check. No claim of protected Apple TV playback is made.
+
+The 1.2.0 log also shows Control selected with no active mirrored stream;
+no phone-input connection was started then. The new guide and waiting
+prompt make the live-mirroring requirement explicit. A cached pairing
+record exists, which does not prove physical wireless input works.
+
+Previous 1.2.0 build checks (historical record)
+------------------------------------------------------------
+Ciao 1.2.0 verification - 6 December 2026
+
+Host: Windows 11 Pro x64 build 26100, Intel HD Graphics 520,
+driver 31.0.101.2115, Intel Dual Band Wireless-AC 7265.
+
+Original installed receiver
+The 1.0 receiver was installed and verified for discovery as Ciao,
+single-instance operation, startup registration/toggle, private-network
+firewall configuration, tray Quit and installed payload integrity. The
+iPhone 12 connected as iPhone13,2; H.264 hardware decoding received 117
+frames without decode errors or dropped frames. The user reported that
+mirroring works and supplied a home-screen image. That test did not prove
+subjective audio sync, recovery or the newly added control/media paths.
+
+At initial 1.2.0 packaging, the agent had not installed that update or
+restarted the receiver. The user subsequently installed and tested 1.2.0.
+The user's existing startup entry and Private firewall rule were read back.
+The 1.2.0 executable was launched against that running installation: it
+exited with code 0, left exactly one receiver, and kept its process ID.
+The existing receiver was not restarted or replaced.
+
+1.2.0 native checks on the host above
+  All three CTest suites pass: phone geometry, UI text, Wi-Fi transport.
+  Geometry has 13 assertions. Native D3D11 previews pass on iPhone 12 and
+  iPhone 14 Pro profiles: model proportions, no bezel/notch, Island only
+  for an Island model, shaped title-bar-free client, proportional resize,
+  fullscreen restore, rotation, close callback, connect/disconnect effect
+  callbacks, and final window hide. Shadow screenshots were inspected.
+  Preview pixels came from the user's 500x1080 PNG. A larger render target
+  in this test is not proof of a higher-resolution live phone stream.
+
+  The 300-frame synthetic Annex-B H.264 + timestamped PCM smoke test passes:
+  300 decoded, 0 dropped, 994 audio packets, 0 audio decode failures. The
+  tiny 176x144 fixture uses software fallback after the GPU rejects its
+  size. This checks shared-timeline playback, not human-perceived lip sync.
+
+  Real non-mirroring AirPlay HTTP commands pass through the native receiver
+  and player using a generated 20-second 1280x720 H.264/AAC HLS fixture and
+  a gzip-compressed playlist on loopback. /server-info, binary-plist /play,
+  playback-info, pause with stable position, seek to 8 s, resume and /stop
+  pass. Malformed rate and file:// URLs receive 400. The laptop uses H.264
+  D3D11VA and WASAPI: 274 frames decoded and 237 presented across pause/seek.
+  Seekable range is reported as the full 20 s. This test is isolated and
+  makes no discovery advertisement or changes to the installed app.
+
+  Wi-Fi transport tests use real loopback sockets and TLS: the stored
+  device certificate is accepted; a mismatching certificate is rejected.
+  The trusted identifier's DPAPI cache does not contain its plaintext.
+  These are transport/storage tests, not a physical iPhone HID test.
+
+Packaging
+  Ciao.exe is an AMD64 Windows GUI executable with the nine-size ICO.
+  Runtime import validation rejects every non-Windows DLL. FFmpeg,
+  OpenSSL, libplist, zlib and C++ runtime components are linked statically.
+  Inno Setup bundles the staged executable, icon, README/guide/verification,
+  licences and complete source. Source ZIP CRC and corresponding-file
+  checks are performed after packaging. The installer creates a Private
+  local-subnet program firewall rule, registers startup for the original
+  signed-in user, and launches Ciao. Uninstall removes its rule and startup
+  entry. Current installer actions are compiled and reviewed; this update
+  has not been installed as part of the test, at the user's preference.
+
+Physical checks still needed after the user installs 1.2.0
+  1. iPhone 12 discovery with the updated AirPlay feature advertisement;
+     native negotiated stream size under Best/High/Light; subjective speech
+     sync; portrait and both landscape directions.
+  2. At least five connections/disconnections, same-size reconnect during
+     a transition, close/Disconnect, idle resources, and tray Quit.
+  3. Sleep/resume, Wi-Fi interruption/change, and audio endpoint change.
+  4. AirPlay button from a real iPhone app with unprotected MP4/HLS media;
+     pause/seek/stop, URL/mirror handoff, HTTPS/CDN and YouTube FCUP paths.
+     Loopback HLS playback does not prove those client/network cases.
+  5. Trusted USB pairing, iOS 27 Developer Mode, developer-image setup,
+     USB clicks/swipes/typing and reconnect. Then Wi-Fi setup, unplug USB,
+     and verify actual pointer/keyboard input and recovery over Wi-Fi.
+     Wi-Fi control is experimental and may be refused by that iOS build.
+
+Apple TV app FairPlay-protected movies cannot be played by UxPlay/Ciao.
+No Apple TV shortcut or fake protected-playback mode is provided. Ordinary
+mirroring/media need no Apple Devices installation; optional developer-
+service control requires Apple's device service/driver and initial Trust.
+AirPlay does not reliably distinguish the two physical landscape directions;
+the optional Island is placed on the left in landscape.
+
+No signing certificate was supplied; executable and installer are unsigned.

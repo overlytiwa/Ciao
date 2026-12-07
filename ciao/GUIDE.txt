@@ -1,0 +1,59 @@
+Ciao - User guide
+Publisher: Tiwa
+
+INSTALL AND MIRROR
+1. Install CiaoSetup.exe. Setup starts Ciao and enables sign-in startup.
+2. Connect the PC and iPhone to the same trusted Wi-Fi. Mark the Windows
+   network Private; Setup's firewall rule applies to Private local networks.
+3. On the phone open Control Center > Screen Mirroring > Ciao.
+4. The phone window opens automatically. Close it or choose Disconnect to
+   end a session. Ciao returns to listening. Quit in the tray exits fully.
+
+THE TRAY MENU
+Right-click the pizza-box icon beside the Windows clock. It may be inside
+the ^ overflow. Right-clicking the mirrored picture opens the same menu.
+Mode offers Mirror, AirPlay video and Control from PC. Other items include
+Home, Recent Apps, resolution, phone frame, sign-in startup and Open log.
+
+AIRPLAY VIDEO
+Choose AirPlay video in Ciao, then the AirPlay button inside the phone's
+video app. Compatible unprotected media can play. FairPlay-protected Apple
+TV movies are not supported. For other format/color issues try Prefer SDR
+video (compatibility), stop the session and reconnect. Incoming tagged HDR10
+or HLG is converted to SDR. See HDR-TEST.txt for details.
+
+CONTROL FROM PC
+Control requires iOS 27+, Developer Mode and a one-time USB Trust setup in
+Apple Devices on Windows. Mirroring alone does not require these extras.
+Follow WIFI-CONTROL.txt before attempting wireless input. Keep the mirror
+live and select Control from PC. PC control: Ready appears in the tray.
+Preparation downloads run only when developer support is missing.
+
+Click to tap; drag to swipe; the mouse wheel scrolls. Click a phone text
+field and type. For Home, swipe from the very bottom or use F6 / middle
+click / iPhone Home in the menu. For Recent Apps, swipe up and pause before
+release or use F7 / Recent Apps. F8 toggles control; F11 toggles full screen.
+Shortcuts require focus in Ciao's window. Hold Ctrl+Alt to move or resize
+the window while control is active; otherwise its edges send phone input.
+
+EVERYDAY USE
+Start at sign-in keeps Ciao available after login. The PC must be awake.
+Rotation preserves proportions. Best requests the phone's native resolution;
+try Light if video is slow. Choose a plain or rounded phone frame as desired.
+The automatic frame adds an Island only for a matching phone model.
+After phone sleep/restart or a network change, unlock it and reconnect.
+
+TROUBLESHOOTING
+Ciao missing: check its tray icon, the same Wi-Fi, Private Windows profile,
+and guest-network/VPN isolation. Control not ready: follow the cable test,
+then the unplugged test in WIFI-CONTROL.txt. Open log identifies the failed
+stage. Never share receiver.pem or trusted pairing-key files.
+
+LICENCES AND SIGNING
+Application code: GPL-3.0-or-later, including integrated Ciao changes.
+Original Ciao artwork and user documentation: CC BY-NC 4.0, copyright Tiwa.
+The artwork/doc licence does not restrict commercial use of GPL code.
+Read LICENSES.txt and THIRD-PARTY-NOTICES.txt in the installation folder.
+Setup includes all licence texts and complete corresponding source.
+Publisher metadata is Tiwa. This release is unsigned; trusted signing needs
+a code-signing certificate. No certificate is installed on your PC by Ciao.

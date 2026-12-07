@@ -1,0 +1,51 @@
+Ciao 1.2.0 rounded screens
+
+Ciao reads the model string supplied in the AirPlay SETUP request. Automatic
+mode matches known iPhone 12-18-family identifiers, including mini, Plus,
+Pro, Pro Max, iPhone 16e and iPhone Air profiles. A missing or unrecognized
+model keeps the original plain playback window; choose Phone frame > Rounded screen
+or Dynamic Island in the right-click/tray menu to override it.
+
+The window uses the model's native screen proportions. Mirrored video fills
+the rounded shape without an added black bezel or device body. Encoded video
+is fitted without stretching, including when its resolution is rounded or
+downscaled. Only Dynamic Island models receive a camera overlay. Notched models show
+a clean rounded screen. The island rotates to the left in landscape.
+AirPlay supplies the stream dimensions but not a reliable clockwise versus
+anticlockwise physical orientation indicator.
+
+The rounded screen and camera cutout are drawn in the existing D3D11 presentation pass. No bitmap phone
+skin, browser, external runtime or extra per-frame CPU copy is used. The
+camera masks and corner curves are authored vector geometry. The published
+Island measurements inform their scale; these are visual renderings,
+not a claim of Apple CAD certification or exact continuous-corner geometry.
+
+The native layered window casts a cached soft shadow outside the screen.
+Connection and disconnection use a 320 ms blur/fade transition, respecting
+the Windows animation preference. Shadow buffers are released when hidden.
+
+Window controls:
+  Drag the picture to move the window.
+  Drag its edges/corners to resize while keeping the screen proportions.
+  Double-click or press F11 for full screen; Esc returns.
+  There are no hover controls or bottom toolbar.
+  Ctrl+Alt+drag moves the window while PC control is active.
+  Alt+F4 also disconnects and returns Ciao to listening.
+  Right-click > Phone frame selects Automatic, Rounded screen, Dynamic Island or Plain screen.
+
+Geometry sources, consulted 6 December 2026:
+  https://support.apple.com/en-us/111876  (iPhone 12)
+  https://support.apple.com/en-us/111849  (iPhone 14 Pro)
+  https://support.apple.com/en-us/111829  (iPhone 15 Pro)
+  https://support.apple.com/en-us/121031  (iPhone 16 Pro)
+  https://www.apple.com/iphone-17/specs/
+  https://support.apple.com/en-ie/125090  (iPhone 17 Pro)
+  https://support.apple.com/en-la/125091  (iPhone 17 Pro Max)
+  https://www.apple.com/iphone-air/specs/
+  https://www.apple.com/iphone-18-pro/specs/
+  https://developer.apple.com/download/files/accessories/dimensional-drawings/iphone-12.pdf
+  https://developer.apple.com/download/files/accessories/dimensional-drawings/iphone-14-pro.pdf
+  https://github.com/devicekit/DeviceKit/blob/master/Source/Device.swift.gyb
+
+Device identifiers are factual model mappings. No DeviceKit implementation,
+Apple artwork, CAD page, logo or product photo is embedded in Ciao.

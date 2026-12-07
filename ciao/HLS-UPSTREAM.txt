@@ -1,0 +1,6 @@
+AirPlay HLS protocol additions reused from FDH2/UxPlay
+Pinned commit: dcbeb072d537521037d9a3f99e9ce00cf0a93b71
+https://github.com/FDH2/UxPlay/tree/dcbeb072d537521037d9a3f99e9ce00cf0a93b71
+Files: lib/airplay_video.c, airplay_video.h, fcup_request.h, http_handlers.h, and adapted HLS portions of raop.c/raop.h and http_response.c/http_response.h.
+Upstream copyright and LGPL-2.1-or-later notices are preserved in those files.
+The pinned MirrorDock receiver and its recovery fixes are retained.

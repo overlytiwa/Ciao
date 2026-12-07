@@ -1,0 +1,507 @@
+﻿Guide d’utilisation de MirrorDock
+=================================
+
+MirrorDock affiche l’image et diffuse le son d’un iPhone ou d’un iPad sur un
+PC Windows, en Wi-Fi ou par le câble USB, et permet de contrôler un iPhone
+avec la souris et le clavier du PC (section 5). Il tient en un seul fichier,
+mirror_dock.exe : il n’y a rien d’autre à installer.
+(Jusqu’à la version 1.6, il s’appelait « UxPlay for Windows » ; si vous
+faites la mise à niveau, reportez-vous à la dernière section.)
+
+Configuration requise : Windows 10 ou 11 (x64). Le programme s’adapte au PC
+sur lequel il tourne : il utilise la carte graphique qui pilote l’écran
+(intégrée ou dédiée ; Intel, AMD ou NVIDIA ; décodage logiciel quand la
+carte ne sait pas décoder la vidéo), lit la résolution et la fréquence
+d’actualisation de l’écran (et détecte le branchement ou le retrait d’un
+écran), et utilise la latence la plus faible que propose le périphérique
+audio. Rien n’est à reconfigurer sur un autre PC.
+
+
+1. Démarrage et arrêt
+---------------------
+- Double-cliquez sur mirror_dock.exe. Aucune fenêtre de console ne s’ouvre ;
+  une icône apparaît dans la zone de notification (à côté de l’horloge) et,
+  la première fois, une notification « Prêt » s’affiche. Tant qu’aucun
+  téléphone n’est connecté, il n’y a pas de fenêtre : toutes les fonctions
+  se trouvent dans le menu de cette icône (clic gauche ou droit).
+- En une demi-seconde environ, le PC figure dans « Recopie de l’écran » sur
+  l’iPhone.
+- Si une « Alerte de sécurité Windows » apparaît, choisissez « Autoriser »
+  (un réseau domestique est un « réseau privé »). Si vous l’avez annulée,
+  l’iPhone ne trouve pas le PC : ouvrez « Sécurité Windows > Pare-feu et
+  protection du réseau > Autoriser une application via le pare-feu » et
+  cochez mirror_dock.exe.
+- Une seule copie s’exécute par nom : relancer le programme amène seulement
+  la copie déjà lancée à afficher une notification « Déjà en cours
+  d’exécution ».
+- Fermer la fenêtre vidéo ne met fin qu’à cette session de recopie ; le
+  programme continue d’attendre la suivante en arrière-plan.
+- Pour quitter : menu de l’icône de la zone de notification > « Quitter »
+  (l’iPhone est prévenu et le PC disparaît de sa liste).
+- Pour le lancer en même temps que Windows : menu > « Lancer au démarrage de
+  Windows » (choisissez-le de nouveau pour le désactiver ; le réglage ne
+  concerne que votre compte d’utilisateur et ne demande pas de droits
+  d’administrateur).
+- Si le programme ne peut pas démarrer (port déjà utilisé, option mal
+  orthographiée), une boîte de dialogue en indique la raison ainsi que
+  l’emplacement du fichier journal.
+
+
+2. Recopie en Wi-Fi
+-------------------
+Connectez l’iPhone et le PC au même réseau Wi-Fi puis, sur l’iPhone, ouvrez
+le centre de contrôle > « Recopie de l’écran » et choisissez
+« MirrorDock@nom-du-PC ». La fenêtre vidéo apparaît et passe au premier
+plan. Quand le téléphone est verrouillé, iOS met l’image en pause tandis que
+le son continue ; l’image reprend au déverrouillage (c’est normal).
+Cette méthode ne demande aucun pilote et ne consomme pas de données mobiles.
+
+
+3. Recopie par le câble USB
+---------------------------
+AirPlay passe par la liaison réseau que l’iPhone propose sur son câble USB.
+Dès que cette liaison existe, MirrorDock la privilégie ; quand le câble est
+débranché, il revient au Wi-Fi. Tant que le programme tourne, branchements
+et débranchements sont pris en compte en 2 secondes environ (une session en
+cours n’est pas interrompue : la bascule se fait quand elle se termine).
+
+  1. Installez le pilote USB d’Apple (une seule fois) : lancez le fichier
+     install_apple_usb_support.cmd fourni (il installe Apple Mobile Device
+     Support avec winget), ou installez « Appareils Apple » depuis le
+     Microsoft Store.
+  2. Sur l’iPhone : Réglages > Partage de connexion > activez « Autoriser
+     d’autres utilisateurs », puis branchez le câble USB. Windows voit
+     apparaître une carte réseau nommée « Apple Mobile Device Ethernet »
+     (172.20.10.x). Si l’iPhone est branché alors que le partage de
+     connexion est désactivé, une notification vous le rappelle au bout de
+     8 secondes environ (une fois par exécution).
+  3. Sur l’iPhone : centre de contrôle > Recopie de l’écran > MirrorDock.
+     La barre de contrôle et l’icône de la zone de notification indiquent
+     « USB » ou « Wi-Fi », selon la liaison réellement utilisée.
+  La deuxième ligne du menu indique l’état de la liaison USB : non branché /
+  activez le partage de connexion / prêt / carte réseau désactivée / charge
+  uniquement.
+
+Basculer entre USB et Wi-Fi (le câble peut rester branché pour la charge) :
+  Choisissez l’un des deux dans la barre de contrôle ou dans le menu :
+    - « USB en priorité » : l’USB est utilisé tant que l’iPhone est branché
+      et que le partage de connexion est activé (choix par défaut).
+    - « Wi-Fi uniquement » : la recopie passe toujours par le Wi-Fi ; le
+      câble ne sert qu’à la charge.
+  Le choix est mémorisé. Basculer pendant une session y met fin :
+  choisissez de nouveau le PC dans « Recopie de l’écran » sur l’iPhone.
+
+  « Wi-Fi uniquement » écarte réellement l’USB : le programme ne répond pas
+  sur la liaison USB, et une connexion qui arriverait malgré tout par ce
+  chemin est refusée. Il est donc inutile de désactiver le périphérique ou
+  sa carte réseau pour basculer (ne le faites surtout pas : cela empêche la
+  recopie par USB et, avec certains câbles, interrompt la charge). Si
+  « Apple Mobile Device Ethernet » a été désactivée auparavant, le programme
+  le signale quand vous choisissez « USB en priorité » : cliquez sur la
+  notification (ou sur « Activer la carte réseau USB… ») et répondez « Oui »
+  à la demande d’autorisation d’administrateur.
+
+À propos des données mobiles :
+- La recopie elle-même est un transfert local du téléphone vers le PC, par
+  le câble. Elle ne passe pas par l’opérateur et ne consomme pas de données
+  mobiles.
+- En revanche, tant que le partage de connexion est activé, Windows peut
+  faire passer le trafic Internet du PC lui-même par les données mobiles de
+  l’iPhone (typiquement quand le Wi-Fi de la maison n’a pas d’IPv6 et que
+  l’iPhone fournit l’IPv6 de l’opérateur).
+- Quand le programme s’en aperçoit, il affiche une notification : cliquez
+  dessus (ou sur « Économiser les données mobiles… ») et répondez « Oui » à
+  la demande d’autorisation d’administrateur. Une seule fois suffit. Dès
+  lors, le câble ne transporte plus que la recopie et le PC continue
+  d’utiliser son propre réseau ; même si le Wi-Fi tombe, le PC ne se rabat
+  pas sur les données du téléphone.
+- Laissez « Données cellulaires » activé sur l’iPhone : le désactiver
+  supprime aussi le partage de connexion, y compris la liaison locale par
+  le câble, et la recopie par USB s’arrête.
+- Si, plus tard, vous voulez que le PC utilise de nouveau l’accès Internet
+  du téléphone par le câble, annulez le réglage depuis une invite de
+  commandes ouverte en tant qu’administrateur (<n> est le numéro d’interface
+  de la carte Apple ; « netsh interface ipv4 show interfaces » l’affiche) :
+    netsh interface ipv4 set interface <n> ignoredefaultroutes=disabled
+    netsh interface ipv6 set interface <n> routerdiscovery=enabled ignoredefaultroutes=disabled
+
+Remarque : depuis iOS 16, Apple a désactivé l’ancienne capture d’écran
+filaire « QuickTime » (celle qui se passait du partage de connexion) ; ce
+programme ne l’utilise donc pas. La méthode décrite ci-dessus est la recopie
+filaire qui fonctionne avec les versions actuelles d’iOS.
+
+
+4. La fenêtre, la barre de contrôle et le plein écran
+-----------------------------------------------------
+- Taille de la fenêtre : téléphone à la verticale, la fenêtre occupe environ
+  90 % de la hauteur de l’écran ; à l’horizontale, environ la moitié de sa
+  largeur, et non la quasi-totalité de l’écran. Faites glisser le bord de la
+  fenêtre pour la redimensionner ; l’image garde ses proportions. La taille
+  et la position choisies sont mémorisées, séparément pour la verticale et
+  pour l’horizontale.
+- Déplacez la souris sur l’image : une barre de contrôle apparaît en bas ;
+  elle se masque après 3 secondes sans mouvement (sauf si le pointeur est
+  dessus).
+- À gauche de la barre de contrôle : USB ou Wi-Fi, et la résolution de
+  l’image. À droite : « USB en priorité | Wi-Fi uniquement », couper le son
+  (de ce programme seulement ; le volume de l’iPhone ne change pas), plus
+  (le menu complet) et plein écran. Si nécessaire, des boutons jaunes
+  apparaissent : « Économiser les données mobiles », « Activer la carte
+  réseau USB ».
+- Un clic droit n’importe où sur l’image ouvre lui aussi le menu complet.
+- Plein écran : double-cliquez sur l’image, ou appuyez sur F, F11 ou
+  Alt+Enter ; Esc permet d’en sortir. En plein écran, le pointeur et la
+  barre de contrôle se masquent ensemble après 3 secondes sans mouvement.
+- Rognage des bandes noires : quand l’écran du téléphone est plus large que
+  le film (un film en 16:9 lu en plein écran sur un iPhone, par exemple), le
+  téléphone recopie tout son écran, zones noires comprises. On peut les
+  rogner pour que la fenêtre épouse l’image sur ses quatre côtés :
+    Automatique : appuyez sur C, ou choisissez « Rogner automatiquement les
+                  bandes noires » dans le menu. Les bandes noires autour de
+                  l’image sont rognées et la fenêtre se resserre d’autant.
+                  Le rognage est conservé d’un film au suivant ; quand autre
+                  chose apparaît dans une bande et y reste (à la sortie de
+                  la lecture en plein écran, par exemple), l’image entière
+                  est de nouveau affichée en une seconde environ. Pour
+                  qu’une scène sombre ne soit pas prise pour des bandes,
+                  seules sont rognées les bandes identiques des deux côtés,
+                  présentes depuis 1,5 seconde environ et entourant une
+                  image qui bouge. Le choix est mémorisé.
+    À la main :   appuyez sur X, ou choisissez « Sélectionner la zone à
+                  afficher… » dans le menu. Le pointeur devient une croix :
+                  tracez un cadre autour de la partie à conserver, puis
+                  relâchez. Esc ou le bouton droit de la souris annule. Un
+                  cadre tracé à la main ne vaut que pour l’image en cours ;
+                  il disparaît quand le téléphone pivote ou se reconnecte.
+    Annuler :     choisissez « Aucun rognage » dans le menu (ou appuyez de
+                  nouveau sur C en mode automatique).
+- Toujours au premier plan : appuyez sur T, ou choisissez « Toujours au
+  premier plan » dans le menu. Couper le son : appuyez sur M.
+- Capture d’écran : appuyez sur F9, ou choisissez « Capture d’écran » dans le
+  menu ou le bouton en forme d’appareil photo de la barre de contrôle.
+  L’image est enregistrée dans un fichier PNG, à la taille qu’envoie le
+  téléphone et non à celle de la fenêtre, dans le dossier « MirrorDock » de
+  votre dossier Images (avec la date et l’heure pour nom), et copiée dans le
+  presse-papiers. Une ligne sur l’image le confirme. F9 fonctionne aussi
+  pendant le contrôle de l’iPhone.
+- Pendant la recopie, le PC ne se met pas en veille et n’éteint pas l’écran
+  de lui-même.
+- L’interface suit la langue d’affichage de Windows : anglais, chinois
+  traditionnel, chinois simplifié, japonais, coréen, espagnol, allemand,
+  français, vietnamien, thaï et russe ; dans toute autre langue,
+  l’interface est en anglais. Pour en imposer une, utilisez l’option -ui
+  (section 9).
+
+
+5. Contrôler l’iPhone à la souris et au clavier
+-----------------------------------------------
+Quand l’iPhone est relié par le câble USB, ce que vous faites sur l’image
+est reproduit sur le téléphone : appuyez sur F8, ou choisissez « Contrôler
+l’iPhone à la souris et au clavier » dans le menu. Tant que le contrôle est
+actif, le titre de la fenêtre indique « contrôle actif » ; F8 le désactive.
+Le choix est mémorisé.
+
+  Bouton gauche de la souris  un doigt : cliquer, c’est toucher ; maintenir
+                              le bouton enfoncé, c’est maintenir le doigt ;
+                              faire glisser, c’est balayer
+  Molette de la souris        fait défiler ce qui se trouve sous le pointeur
+                              (avec Shift : horizontalement)
+  Bouton central              retour à l’écran d’accueil
+  Double-clic                 active ou quitte le plein écran, comme
+                              toujours (c’est une commande de la fenêtre).
+                              Avec Alt enfoncée : toucher deux fois sur le
+                              téléphone
+  Clavier                     écrit sur le téléphone, comme un clavier qui y
+                              serait branché. Ctrl correspond à la touche
+                              Commande ; Ctrl+Espace change la langue de
+                              saisie du téléphone
+  Page Down, Page Up, Alt + touches fléchées
+                              passe à la page ou à la vidéo suivante ou
+                              précédente d’un balayage rapide (pour les apps
+                              qui ne réagissent pas au clavier)
+  Bouton droit de la souris   le menu de MirrorDock, comme toujours
+
+Tant que le contrôle est actif, les commandes propres à la fenêtre passent en
+premier : F8, F11, Alt+Enter, Alt+F4, Esc en plein écran et le double-clic
+continuent d’agir sur la fenêtre. Lors d’un double-clic, le premier clic a
+déjà atteint le téléphone sous forme de toucher quand le second arrive :
+double-cliquez sur une bande noire s’il y en a une, ou appuyez sur F11. La
+barre de contrôle ne s’affiche pas tant que le contrôle est actif, car elle
+masquerait le bas de l’écran du téléphone : utilisez le bouton droit de la
+souris.
+
+Quand le contrôle est actif, le retard est plus court. L’iPhone horodate ses
+images et son audio un peu après le moment où ils arrivent (d’environ 85 ms
+pour les images en Wi-Fi), et le programme attend normalement ces instants.
+Quand le contrôle est actif, il restitue les deux dès qu’ils arrivent à
+temps, toujours synchronisés entre eux : l’effet d’un toucher apparaît donc
+plus tôt. Le passage se fait en douceur, en quelques secondes, sans saut dans
+le son.
+
+Ce qu’il faut :
+- Un iPhone sous iOS 27 ou version ultérieure, relié par le câble USB et qui
+  fait confiance à ce PC (déverrouillez le téléphone et touchez « Se fier »
+  quand il le demande). Seul le contrôle utilise le câble : l’image peut
+  continuer d’arriver en Wi-Fi, et « Wi-Fi uniquement » peut rester
+  sélectionné.
+- Le mode Développeur activé : sur l’iPhone, Réglages > Confidentialité et
+  sécurité > Mode Développeur. Cette option reste masquée tant qu’un outil
+  de développement ne l’a pas demandée ; MirrorDock le fait la première fois
+  que vous appuyez sur F8. Une fois le mode activé, l’iPhone redémarre et
+  demande une dernière confirmation.
+- Internet sur le PC la première fois, puis la première fois après chaque
+  mise à jour d’iOS : MirrorDock installe sur le téléphone l’image disque
+  développeur d’Apple (« Developer Disk Image »), ce qui prend environ une
+  minute. Il télécharge l’image (environ 17 Mo, conservés dans
+  %LOCALAPPDATA%\MirrorDock\developer_disk_image) et demande au service de
+  signature d’Apple de la signer pour ce téléphone ; comme avec Xcode, Apple
+  reçoit ainsi les numéros d’identification de sa puce. Ensuite, le contrôle
+  ne contacte plus personne.
+
+Pourquoi cette méthode : AirPlay n’a aucun canal pour transmettre au
+téléphone les actions de la souris et du clavier. Le contrôle passe donc par
+les services pour développeurs d’iOS, ceux dont Xcode, l’outil d’Apple, se
+sert pour piloter un appareil réel. Le mode Développeur est l’option
+officielle d’Apple qui y donne accès ; ce n’est pas un jailbreak du
+téléphone, et il se désactive au même endroit.
+
+
+6. Modes qualité et performances
+--------------------------------
+Choisissez l’un des trois dans le menu ; le choix est mémorisé :
+  - « Qualité » : demande au téléphone la pleine résolution, garde un peu
+    plus de mise en tampon et ne saute aucune image. Idéal pour les films,
+    les présentations et le texte. La latence est légèrement supérieure à
+    celle du mode Équilibré.
+  - « Équilibré (adaptatif) » : le mode par défaut. Maintient la latence
+    aussi basse que possible sans saccades, en fonction de l’écran, de la
+    carte graphique et du réseau ; quand la carte ne peut pas décoder la
+    vidéo matériellement, il demande un flux allégé.
+  - « Performances » : demande un flux allégé (1920x1080 au maximum), réduit
+    la mise en tampon au minimum et remplace les images arrivées trop tard
+    par la plus récente. Latence la plus faible, mémoire et charge graphique
+    les plus basses : pour les jeux, ou pour un PC ancien.
+La latence et la fluidité changent aussitôt. La résolution du flux est
+décidée par le téléphone à la connexion ; un changement de résolution (ainsi
+que la mise en tampon plus profonde de « Qualité ») ne prend donc pleinement
+effet qu’à la connexion suivante (le programme le signale).
+
+
+7. Fichier journal et rapport de plantage
+-----------------------------------------
+- %LOCALAPPDATA%\MirrorDock\mirror_dock.log (« Ouvrir le fichier journal »
+  dans le menu). Chaque ligne est horodatée ; le journal de l’exécution
+  précédente est conservé sous le nom mirror_dock.previous.log ; un fichier
+  ne dépasse pas 8 Mo.
+- Toutes les 10 secondes, une ligne de statistiques sur l’image et le son
+  est écrite. Quand il n’y a pas de son ou que l’image n’est pas fluide,
+  elle montre où se situe le problème.
+- Si le programme se termine anormalement, mirror_dock_crash.txt (l’endroit
+  où cela s’est produit) et mirror_dock_crash.dmp sont laissés dans le même
+  dossier ; merci de les joindre quand vous signalez un problème.
+- Quand mirror_dock.exe est lancé depuis une invite de commandes, le journal
+  s’y affiche.
+
+
+8. Mises à jour et fenêtre « À propos »
+---------------------------------------
+- « Rechercher des mises à jour… » dans le menu demande à GitHub quelle est
+  la dernière version et affiche la réponse dans la fenêtre « À propos ».
+  S’il en existe une plus récente, « Mettre à jour maintenant » la
+  télécharge, la vérifie et la met à la place du programme en cours
+  d’exécution, qui redémarre ensuite de lui-même. Si une recopie est en
+  cours, ce redémarrage attend qu’elle se termine, ou que vous choisissiez «
+  Redémarrer maintenant ». « Télécharger » ouvre toujours le zip dans votre
+  navigateur, pour le décompresser vous-même par-dessus l’ancien dossier, et
+  « Nouveautés » ouvre les notes de version. Rien n’est installé sans que
+  vous le demandiez.
+- Une fois par jour, le programme pose la question de lui-même, et une
+  notification vous prévient quand une nouvelle version sort. Pour l’éviter,
+  désactivez « Rechercher automatiquement les mises à jour » dans la fenêtre
+  « À propos ».
+- Ce qui est envoyé : une seule requête à api.github.com. GitHub voit votre
+  adresse IP et le nom « MirrorDock/<version> », et rien à votre sujet ni au
+  sujet du PC. Aucune recherche automatique n’a lieu sur une connexion que
+  Windows signale comme limitée, ni tant que l’accès à Internet du PC passe
+  par l’iPhone.
+- Seules des versions authentiques sont installées : chaque version est
+  signée avec une clé qui n’est pas conservée sur Internet, et le programme
+  en contient la moitié publique. Un paquet dont la signature ne correspond
+  pas n’est pas installé, d’où qu’il vienne. S’il est impossible d’écrire
+  dans le dossier du programme, utilisez « Télécharger ».
+- « À propos… » dans le menu ouvre une fenêtre à part, avec trois pages :
+    À propos    version et date de publication, la recherche de mises à
+                jour, et des liens vers le projet, ce guide et les textes
+                des licences
+    Ce PC       ce qui compte pour le programme sur ce PC, ligne par ligne :
+                Windows, écran, alimentation, réseau, pare-feu, processeur,
+                mémoire, GPU et son décodage vidéo, son, pilote graphique,
+                prise en charge USB d’Apple, iPhone relié par le câble.
+                Chaque ligne est notée « bon », « à surveiller » ou
+                « problème », et une ligne qui n’est pas bonne indique quoi
+                faire
+    Composants  chaque bibliothèque et chaque outil avec lesquels le
+                programme est construit, avec version, date et licence,
+                ainsi que la date de publication de chaque version du
+                programme
+- Le score de « Ce PC » est la part des lignes notées qui sont en ordre,
+  pondérée selon l’importance de chacune pour la recopie de l’écran (le
+  décodage vidéo matériel compte le plus). Il indique à quel point le PC est
+  bien préparé ; ce n’est pas un test de performances.
+- Une ligne de « Ce PC » qui n’est pas bonne comporte un bouton quand le
+  programme peut agir lui-même : autoriser le programme dans le Pare-feu
+  Windows, démarrer le service d’Apple, installer la prise en charge USB
+  d’Apple ou ouvrir la page des Paramètres Windows où la question se règle.
+  Ce qui exige des droits d’administrateur est effectué par les outils de
+  Windows eux-mêmes, après la demande de consentement habituelle. Quand vous
+  revenez à la fenêtre, la page est vérifiée de nouveau.
+- « Copier le rapport » place cette page dans le presse-papiers sous forme de
+  texte brut : collez-le quand vous signalez un problème. Rien de cette page
+  ne quitte le PC, et aucun numéro de série ni nom d’appareil n’est affiché
+  ou conservé.
+- Touches dans la fenêtre « À propos » : Tab passe d’un lien ou d’un bouton
+  au suivant, Enter l’actionne, Ctrl+Tab change de page, Esc ferme la
+  fenêtre.
+
+
+9. Options avancées
+-------------------
+Créez un raccourci vers mirror_dock.exe et ajoutez les options à la suite de
+la « Cible », ou écrivez une option par ligne (sans le signe moins) dans
+%USERPROFILE%\.uxplayrc, par exemple :
+    n PC du salon
+    fs
+
+Options courantes :
+  -n nom         le nom affiché sur l’iPhone
+  -nh            ne pas ajouter @nom-du-PC au nom
+  -fs            démarrer en plein écran
+  -mode mode     quality, balanced (par défaut) ou performance ; sans cette
+                 option, le dernier choix fait dans le menu est repris
+  -crop auto     rogner automatiquement les bandes noires (off = aucun
+                 rognage) ; sans cette option, le dernier choix fait dans le
+                 menu est repris
+  -gpu auto      le GPU chargé du décodage et de l’affichage : auto (par
+                 défaut : celui qui pilote l’écran), integrated, discrete,
+                 software
+  -h264          n’utiliser que H.264 (par défaut, l’iPhone peut utiliser
+                 H.265 quand la carte graphique le décode matériellement)
+  -s LxH         demander cette résolution de flux (les modes n’y touchent
+                 alors plus)
+  -ui en         langue de l’interface : auto (par défaut), en, zh-TW,
+                 zh-CN, ja, ko, es, de, fr, vi, th, ru
+  -vsync 20      diffuser le son 20 millisecondes après l’image (valeur
+                 négative possible ; pour affiner la synchronisation
+                 labiale)
+  -vsync no      désactiver la synchronisation par horodatage (lecture à
+                 l’arrivée)
+  -pin           un code PIN doit être saisi pour se connecter (il s’affiche
+                 dans une notification)
+  -nc            conserver la dernière image et la fenêtre quand l’iPhone
+                 arrête la recopie
+  -ca fichier    enregistrer la pochette de l’album dans un fichier pendant
+                 la lecture de musique
+  -d             journal détaillé pour le dépannage
+La plupart des autres options d’UxPlay fonctionnent toujours
+(mirror_dock.exe -h, dans une invite de commandes, en donne la liste). Les
+fonctions qui nécessitent GStreamer ou une autre plateforme ne font pas
+partie de ce programme (diffusion vidéo HLS, enregistrement MP4, pochette à
+l’écran, retransmission RTP, retournement ou rotation de l’image, balise
+Bluetooth LE). Si un ancien fichier de réglages contient de telles options,
+le journal note qu’elles ont été ignorées et le programme démarre
+normalement.
+
+
+10. Chiffres de référence
+-------------------------
+Mesurés sur un portable de 2016 (Core i7-6700HQ, la puce graphique intégrée
+Intel HD Graphics 530 pilote l’écran, Windows 11). Ils ne sont donnés qu’à
+titre indicatif et varient d’un PC à l’autre :
+- Prêt à recevoir une connexion environ 0,5 seconde après le lancement (le
+  premier démarrage d’une copie fraîchement téléchargée est plus lent, le
+  temps que l’antivirus l’analyse) ; fermeture en 0,05 seconde environ.
+- Recopie avec décodage matériel H.265 : le décalage entre le son et l’image
+  se stabilise autour de 18 millisecondes, son et image synchronisés.
+- Le son utilise WASAPI en mode faible latence, l’image une swap chain DXGI
+  en mode flip, et les deux partagent une même ligne de temps.
+
+
+11. Recommandations
+-------------------
+- Quand deux écrans dupliquent le bureau avec des fréquences d’actualisation
+  différentes (60 Hz et 50 Hz, par exemple), Windows n’en suit qu’un et le
+  mouvement est légèrement irrégulier sur l’autre. Si vous ne regardez qu’un
+  seul écran, réglez « Paramètres > Système > Affichage » pour n’afficher le
+  bureau que sur celui-ci.
+- Un portable donne le meilleur de lui-même sur secteur.
+
+
+12. Dépannage
+-------------
+- L’iPhone n’affiche pas le PC dans la liste : les deux doivent être sur le
+  même réseau Wi-Fi et le pare-feu doit autoriser le programme (section 1) ;
+  la page « Ce PC » de la fenêtre « À propos » (section 8) indique si c’est
+  le pare-feu ou un réseau défini comme « public » qui fait obstacle.
+  Désactivez puis réactivez le Wi-Fi de l’iPhone.
+- Le câble est branché mais l’USB n’est pas utilisé : regardez l’état de
+  l’USB sur la deuxième ligne du menu. « Activez le partage de connexion » :
+  activez-le sur l’iPhone. « Carte réseau désactivée » : choisissez
+  « Activer la carte réseau USB… ». Vérifiez que « USB en priorité » est
+  bien sélectionné. Pendant une session, le passage à l’USB attend qu’elle
+  se termine : arrêtez la recopie sur l’iPhone, puis choisissez de nouveau
+  le PC.
+- Après avoir choisi « Wi-Fi uniquement », l’iPhone n’arrive pas à se
+  connecter : le téléphone se souvient peut-être encore du chemin USB.
+  Arrêtez la recopie sur l’iPhone, attendez quelques secondes et choisissez
+  de nouveau le PC ; si cela ne suffit pas, désactivez puis réactivez le
+  Wi-Fi de l’iPhone.
+- Pas de son : vérifiez si le bouton haut-parleur de la barre de contrôle
+  indique que le son est coupé, puis regardez les valeurs « audio » de la
+  ligne écrite toutes les 10 secondes dans le journal (des paquets, une
+  crête et des trames lues signifient que c’est le volume ou le mélangeur du
+  PC lui-même qui est baissé).
+- Ne remplacez pas le pilote de l’iPhone par libusb (Zadig et outils
+  similaires) : cela supprime le pilote d’Apple et la recopie par USB cesse
+  de fonctionner.
+- Les lèvres et la voix sont décalées : affinez avec -vsync et un nombre de
+  millisecondes (positif = son plus tard).
+- F8 répond « Impossible de contrôler l’iPhone » : la notification en donne
+  la raison. Branchez le câble USB et faites confiance à ce PC ; activez le
+  mode Développeur (section 5) ; l’iPhone doit être sous iOS 27 ou version
+  ultérieure ; l’installation de l’image disque développeur nécessite
+  Internet sur le PC. Le journal contient les détails.
+- L’image saccade : essayez d’abord le mode « Performances » ; avec des
+  écrans dupliqués, voir la section 11.
+- L’image devient noire et le programme redémarre de lui-même : le pilote
+  graphique a été réinitialisé ou mis à jour. Le programme redémarre une
+  fois ; choisissez de nouveau le PC sur l’iPhone. Si cela se répète à bref
+  intervalle, le programme s’arrête et en affiche la raison : vérifiez le
+  pilote graphique.
+
+
+13. Mise à niveau depuis UxPlay for Windows (1.6 ou antérieur)
+--------------------------------------------------------------
+- Le programme s’appelle désormais MirrorDock et son exécutable est
+  mirror_dock.exe. Quittez l’ancien uxplay.exe avant de lancer le nouveau ;
+  l’ancien exécutable peut être supprimé.
+- Sur l’iPhone, le nom affiché dans « Recopie de l’écran » passe de
+  « UxPlay@nom-du-PC » à « MirrorDock@nom-du-PC ». Pour garder l’ancien nom,
+  ajoutez -n UxPlay.
+- Vos réglages (USB en priorité / Wi-Fi uniquement, mode, taille de la
+  fenêtre, etc.) sont repris au premier démarrage ; « Lancer au démarrage de
+  Windows », s’il était activé, est basculé sur le nouvel exécutable.
+- Le dossier des journaux est désormais %LOCALAPPDATA%\MirrorDock (l’ancien
+  dossier est renommé et réutilisé quand aucun programme ne s’en sert ; les
+  anciens fichiers journaux y restent).
+- Le fichier de réglages %USERPROFILE%\.uxplayrc et les fichiers de clés de
+  jumelage gardent leur nom et continuent de fonctionner.
+
+
+Licence : le programme dans son ensemble est sous GPL-3.0 ; son cœur de
+protocole AirPlay provient du projet open source UxPlay, le moteur
+multimédia Windows (win_native) est sous MIT et le contrôle à distance
+(phone_control) est sous GPL-3.0-or-later. Il contient FFmpeg (composants
+LGPL-2.1+), OpenSSL (Apache-2.0), libplist (LGPL-2.1+), LLVM libc++
+(Apache-2.0 WITH LLVM-exception) et winpthreads (MIT). Le code source et le
+texte intégral des licences se trouvent dans les dossiers « source » et
+« licenses ».

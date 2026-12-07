@@ -1,0 +1,29 @@
+Ciao signing support
+
+Publisher metadata: Tiwa. No publicly trusted signing certificate was
+provided for this release, so it is unsigned. Changing CompanyName or
+AppPublisher does not create a verified Windows publisher identity.
+
+To sign a local build, import your real code-signing certificate into the
+current user's Personal certificate store. Keep its private key private.
+Install Windows SDK Signing Tools, then run the ordinary Build.ps1 command
+with -SigningCertificateThumbprint <40-hex-thumbprint>. Optionally pass
+-SignToolPath <signtool.exe>. The build signs the stripped Ciao.exe before
+installer staging, and Inno signs Setup and its uninstaller. Signatures use
+SHA-256 and an RFC3161 timestamp, followed by trusted signature verification.
+An invalid/untrusted signature causes the signed build to fail.
+
+GitHub Actions supports two optional repository secrets:
+  CIAO_SIGNING_PFX_BASE64 - base64 of an exportable PFX, when supported by
+    the certificate provider; never commit the PFX or its base64 contents.
+  CIAO_SIGNING_PFX_PASSWORD - the PFX password.
+The trusted-branch build imports the PFX into the temporary runner's user
+certificate store, signs the app/installer/uninstaller, then removes the
+certificate/private key and temporary PFX. Fork PR builds receive no signing
+credentials. Without both secrets, the workflow produces unsigned artifacts.
+
+Hardware-token or cloud signing certificates require that provider's signing
+integration; they cannot necessarily be exported to a PFX. The displayed
+verified publisher comes from the certificate's validated subject, not from
+the app's editable publisher metadata. Self-signed test certificates are
+not a substitute for public trust and are not installed by Ciao.

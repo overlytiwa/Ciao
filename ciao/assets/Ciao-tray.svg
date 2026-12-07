@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16">
+  <title>Ciao small tray box</title>
+  <desc>Hand simplified geometry for the 16 pixel tray icon. Transparent canvas.</desc>
+  <polygon fill="#EDAA4E" points="3,6 1,3 6,1 8,3"/>
+  <polygon fill="#FFCC6A" points="8,3 10,1 15,4 13,6"/>
+  <polygon fill="#955321" points="3,6 8,9 8,15 3,12"/>
+  <polygon fill="#BA742E" points="8,9 13,6 13,12 8,15"/>
+  <polygon fill="#F3C65F" points="3,6 8,3 13,6 8,9"/>
+  <polygon fill="#D59935" points="8,3 13,6 8,9"/>
+  <polygon fill="#E6A447" points="5,5 8,3.5 8.5,4 5.5,5.8"/>
+  <polygon fill="#FFDB79" points="5.5,5.3 8.2,3.9 10.4,7.7"/>
+  <polygon fill="#BE4226" points="7,5 8.3,4.7 8.7,5.8 7.6,6.2"/>
+  <polygon fill="#FFD078" points="3,6 8,9 6,12 1,9"/>
+  <polygon fill="#F5B256" points="8,9 13,6 15,8 10,11"/>
+</svg>

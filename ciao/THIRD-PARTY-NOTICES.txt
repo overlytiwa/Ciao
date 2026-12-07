@@ -1,0 +1,48 @@
+Ciao 1.4.0 - third-party notices
+
+Ciao is derived from bestkakkoii/MirrorDock, pinned at
+a9ac769a14bc65eed5b5657a706fb1a3cbd4ee5a, itself derived from FDH2/UxPlay.
+The complete application is distributed under GPL-3.0-or-later.
+
+Original copyrights and notices are preserved in source and licence files.
+UxPlay: F. Duncanh and contributors; RPiPlay: Florian Draschbacher;
+shairplay: Juho Vaha-Herttua and contributors.
+MirrorDock's Windows media engine: MIT, see licenses/mirrordock_native_mit.txt.
+MirrorDock's phone_control developer-service protocol code: GPL-3.0-or-later.
+Its protocol research attribution to doronz88/pymobiledevice3 is preserved.
+The HLS additions reuse FDH2/UxPlay commit
+dcbeb072d537521037d9a3f99e9ce00cf0a93b71; see ciao/HLS-UPSTREAM.txt.
+
+Included code and static runtime components:
+  UxPlay / RPiPlay protocol core and playfair - GPL-3.0 / LGPL-2.1-or-later,
+    as identified in each source file. See LICENSE and lib source headers.
+  Embedded mDNS responder - original upstream file notices in lib/mdnsd.
+  FFmpeg libavformat, libavcodec, libavutil, libswresample - LGPL-2.1-or-later.
+  OpenSSL libssl / libcrypto - Apache-2.0.
+  zlib 1.4 - zlib licence.
+  libplist - LGPL-2.1-or-later.
+  llhttp - MIT.
+  csrp - MIT (the licence notice is preserved in lib/srp.c).
+  LLVM libc++, compiler-rt, libunwind - Apache-2.0 WITH LLVM-exception.
+  MinGW-w64 runtime / winpthreads - component-specific ZPL-2.1 / MIT notices.
+
+See licenses/ for licence texts. Precise revisions, source archive hashes,
+build flags and installed toolchain versions are included in Ciao-source.zip.
+Rebuilding the full application and static dependencies permits modification
+and relinking. The complete corresponding source is bundled.
+
+Ciao changes (6 December 2026): fixed service identity, tray/sign-in behavior,
+network/resume recovery, installer/uninstaller, authored transparent SVG box
+icon, model-specific rounded screens, optional Dynamic Island, soft shadow,
+blur/fade transitions, resolution modes, native HTTP/HLS media player and
+optional developer-service control with a trusted Wi-Fi transport attempt.
+The upstream updater and USB-network/tether mirroring UI remain omitted.
+No reference-image pixels are used in the hand-authored icon or phone frame.
+
+AirPlay, iPhone, iPad and Bonjour are Apple trademarks. Windows is a Microsoft
+trademark. This independent project is not affiliated with Apple or Microsoft.
+
+Ciao 1.3 adds authored PQ/HLG EOTF, gamut conversion and Reinhard SDR tone
+mapping in its native shader, 10-bit software-frame upload, display color
+queries and SDR rendition preference. The equations follow published color
+standards; no additional runtime library or proprietary HDR asset is used.

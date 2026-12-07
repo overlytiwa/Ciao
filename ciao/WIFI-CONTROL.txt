@@ -1,0 +1,196 @@
+Ciao - Control your iPhone over Wi-Fi
+
+Start here
+You need a one-time USB setup. After that, Ciao can try sending mouse and
+keyboard input over the same Wi-Fi as your iPhone. Wi-Fi control is still
+experimental: an iPhone can allow screen mirroring but refuse the separate
+developer service used for input. A saved pairing alone does not prove
+wireless control works. USB is the fallback if that happens.
+
+Most important: KEEP A LIVE MIRRORED PICTURE OPEN while testing Control
+from PC. Selecting Control when Ciao is only listening arms the feature;
+it does not start a control connection until a mirrored picture arrives.
+Do not use Apple TV or an app's AirPlay video button for this setup.
+
+What you need
+  - Your iPhone running iOS 27 or later, unlocked, with Wi-Fi enabled.
+  - This Windows PC and a USB cable that transfers data, not only charging.
+  - Apple Devices from the Microsoft Store, with Apple's device service.
+    If Apple Devices already recognizes your phone, keep that installation.
+  - Both devices on the same trusted home Wi-Fi. Windows should mark it
+    Private. Avoid guest Wi-Fi that prevents devices talking to each other.
+  - Internet for the first preparation of Apple's developer support files.
+
+You do not need Xcode, an Apple developer membership, an iPhone companion
+app, a jailbreak, Bluetooth pairing or Personal Hotspot for these steps.
+Ordinary Ciao mirroring does not require Developer Mode or Apple Devices.
+
+PART 1 - Trust this PC with the cable connected
+1. Open Apple Devices on the PC. Connect the iPhone by USB and unlock it.
+2. Accept Trust on the iPhone and enter its passcode if asked. Accept the
+   PC-side Trust prompt too, if shown. Wait for your iPhone in the Apple
+   Devices sidebar. Keep the cable connected.
+   CHECK: the phone appears in Apple Devices. Charging alone is not enough.
+3. Select the phone, then General. Enable "Show this iPhone when on Wi-Fi"
+   and select Apply. Leave your existing content-sync choices unchanged.
+   This enables Apple's wireless device connection; it does not by itself
+   enable Ciao's mouse/keyboard control.
+
+PART 2 - Get USB control working first
+4. Open the iPhone's Control Center > Screen Mirroring > Ciao. Return to
+   the home screen. Wait until you can SEE the live home screen on the PC.
+   CHECK: tap an app on the phone and confirm the PC picture follows it.
+   Keep this window open and keep the phone unlocked throughout setup.
+5. Right-click Ciao's box icon near the Windows clock. If it is hidden,
+   open the little ^ overflow first. Choose Mode > Control from PC.
+   You can also right-click the mirrored picture or press F8 in its window.
+6. If Ciao asks for Developer Mode, on the iPhone open Settings > Privacy
+   & Security > Developer Mode. Turn it on and follow the Restart prompt.
+   After restart, unlock the phone, confirm Enable/Turn On and enter its
+   passcode when asked. A restart alone does not finish enabling the mode.
+   If the switch is missing, keep USB connected and trusted, start the
+   live mirror, and select Control from PC once so Ciao can request it.
+   Then reopen the iPhone's Privacy & Security settings.
+7. A phone restart ends mirroring. Connect to Ciao again through Screen
+   Mirroring, then select Mode > Control from PC again. Wait for Ciao's
+   PC control: Ready status at the top of Ciao's tray menu. The Windows
+   Ready notification is shown once per app run and can be missed.
+   Preparation/downloads appear ONLY if the phone lacks developer support;
+   when services are already available, Ciao can become ready in seconds.
+   If preparation is needed, it may take a minute or longer. Ciao downloads
+   pinned support files and contacts Apple's signing service with chip
+   information. Keep USB connected during that step.
+8. Click an app once inside the PC's mirrored picture. Try a short drag,
+   then type in an empty text field, such as a new note.
+   CHECK: the actual phone responds to the PC's clicks and typing.
+   If it does not, use the fixes below before unplugging USB.
+
+PART 3 - Save pairing and prove Wi-Fi control
+9. With the trusted USB cable still connected, right-click Ciao's tray icon
+   and select Set up Wi-Fi control. Confirm the connected phone. Wait for
+   "Wi-Fi pairing saved". Ciao remembers the paired phone in a Windows-
+   encrypted local file. That message confirms setup, not working input.
+10. Unplug USB. Keep the phone awake and unlocked on the same Wi-Fi. Make
+    sure the mirrored picture is still live. If it stopped, use Control
+    Center > Screen Mirroring > Ciao again.
+11. In Ciao, choose Mode > Mirror, then Mode > Control from PC. This starts
+    a fresh control attempt after removing the cable. Check PC control:
+    Ready in the tray menu, then repeat the click, drag and typing checks
+    with USB STILL UNPLUGGED.
+    CHECK: the physical phone responds. This is the test that proves
+    wireless control; a moving picture alone only proves mirroring.
+12. For confirmation, choose Open log in Ciao's tray menu and look near
+    the bottom for "remote control transport: Wi-Fi (trusted pairing)"
+    followed by a ready message. Transport selection without ready or
+    working input is not a successful control session.
+
+Everyday use after successful setup
+  Keep both devices on the same trusted Wi-Fi. Unlock the iPhone, start
+  Screen Mirroring to Ciao, then choose Mode > Control from PC. The cable
+  is not needed again unless pairing or developer preparation needs repair.
+  The iPhone must stay awake and unlocked; this build does not provide the
+  locked-phone behavior of Apple's Mac iPhone Mirroring feature.
+
+  Click/drag = tap/swipe. Wheel = scroll. Keyboard = typing.
+  Middle-click = Home. Ctrl+Alt+drag = move the Ciao window.
+  F8 or Mode > Mirror = stop PC control and keep mirroring.
+  F11 = full screen; Esc returns. Alt+F4 = disconnect the mirror.
+
+If something does not work
+
+  Apple Devices cannot see the phone:
+    Unlock it; use a data cable and another USB port; reconnect and accept
+    Trust. Resolve this first. Seeing Ciao in Screen Mirroring is a different
+    connection and does not prove USB pairing exists.
+
+  I selected Control and nothing happened:
+    Start Screen Mirroring and wait for a visible live home screen BEFORE
+    selecting Control. Keep the window open. Control does not start while
+    Ciao is listening, during audio-only playback or over a missing picture.
+
+  The picture is blank or very slow, even on the home screen:
+    Stop mirroring on the phone. In Ciao choose Resolution > Light (up to
+    1080p), then reconnect. The new resolution takes effect on reconnection.
+    This is a useful starting point for slower PCs or busy Wi-Fi. Once it
+    works, try High or Best for a sharper picture.
+
+  Developer Mode is off or the switch is missing:
+    Follow steps 4-7, including confirming it after the phone restarts.
+    Then reconnect the mirror and retry Control. If the phone's owner or
+    device management disallows Developer Mode, this control path cannot run.
+
+  Ciao reports preparation, image, tunnel or input-service failure:
+    Keep USB attached, the phone unlocked and internet available. Finish
+    any phone confirmation, then switch Mirror > Control to retry. After
+    an iOS update, developer support files may need preparing again. If it
+    still fails, use Open log and copy the latest remote-control error.
+
+  No preparation/download or Ready notification appears:
+    The download is conditional. Already-prepared phones skip it. With a
+    live mirror and Control selected, open the tray menu and check PC
+    control: Ready. This status remains available if a notification was
+    hidden. Open log shows the exact connection/preparation stage.
+
+  USB control works but Wi-Fi control does not:
+    Install 1.3.1 or later first: older Ciao builds had a broken Windows
+    Wi-Fi phone lookup and did not answer the phone's service heartbeat.
+    Wireless clicks/typing have been confirmed by a user on iPhone 12 /
+    iOS 27.2.1. Other models and iOS releases can behave differently.
+    Check "Show this iPhone when on Wi-Fi" in Apple Devices > General and
+    Apply it with USB attached. Repeat Ciao's Set up Wi-Fi control, unplug,
+    and retry steps 10-12. Check the PC's Private network and keep both
+    devices off isolated guest networks. If a VPN separates local devices,
+    test on the same trusted local network without that separation.
+    Open log now distinguishes DNS-SD discovery, address resolution,
+    encrypted pairing, Wi-Fi heartbeat and developer-tunnel failures. Keep
+    the exact error so the failing stage can be identified. Behavior on
+    other iOS builds is not yet verified.
+
+  "Wi-Fi pairing saved" appeared, but clicks still do nothing:
+    That message only means Ciao saved the pairing and requested network
+    access. Repeat the USB input test, then the unplugged input test. If
+    USB works but unplugged input fails, report those two results separately.
+
+  The phone restarted, locked, slept or changed network:
+    Unlock it, reconnect Screen Mirroring, and select Control again. After
+    losing Trust or reinstalling Windows, repeat the one-time USB setup.
+
+Apple TV's format error / black video
+  Apple TV subscription and purchased movies use protected video that this
+  UxPlay-based receiver cannot display. The phone may say the video's format
+  cannot be streamed, or send audio with no picture. Changing Resolution,
+  Developer Mode or the Wi-Fi control settings does not add that support.
+  Gallery videos and supported unprotected media can work at the same time.
+  If a gallery video works but Apple TV fails, that does not by itself mean
+  Ciao's decoder or Wi-Fi setup is broken.
+
+Useful information to report
+  Ciao version, iOS version, whether the live home screen shows, whether
+  USB clicks/typing work, whether unplugged clicks/typing work, and the
+  latest remote-control error from Open log. Do not share pairing-key files.
+
+What was physically verified for 1.3.1
+  Apple device service reported 0 USB devices and 0 network devices.
+  Windows DNS-SD found the phone; the existing encrypted pairing and phone
+  identity checks passed. Control reached Ready over Wi-Fi in 3.8 seconds
+  and remained connected for 25 seconds. No clicks or keys were injected.
+  The user subsequently confirmed that wireless control works.
+
+Reference instructions
+  Apple Devices Wi-Fi connection:
+    https://support.apple.com/en-gb/guide/devices-windows/mchl388b22c3/windows
+  Apple's Developer Mode steps:
+    https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device
+  UxPlay's protected-video limitation:
+    https://github.com/FDH2/UxPlay#detailed-description-of-uxplay
+
+HOME AND RECENT APPS
+In Control mode drag up from the very bottom edge for Home; pause before
+releasing to open Recent Apps. F6 opens Home, F7 opens Recent Apps, and the
+tray offers the same commands. Middle click also opens Home. Hold Ctrl+Alt
+if you want to resize/move the Windows window instead of sending phone input.
+
+LICENCES
+The app code is GPL-3.0-or-later. Original Ciao artwork and this rewritten
+user guide are CC BY-NC 4.0 by Tiwa. See LICENSES.txt and the licence texts
+included in Setup. Third-party rights and source notices are preserved.

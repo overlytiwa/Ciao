@@ -1,0 +1,114 @@
+name: Windows build and release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+      - uses: msys2/setup-msys2@v2
+        id: msys
+        with:
+          msystem: CLANG64
+          update: true
+          install: >-
+            mingw-w64-clang-x86_64-toolchain
+            mingw-w64-clang-x86_64-cmake
+            mingw-w64-clang-x86_64-ninja
+            mingw-w64-clang-x86_64-pkgconf
+            mingw-w64-clang-x86_64-libtool
+            base-devel nasm git autoconf automake-wrapper libtool
+      - name: Toolchain cache key
+        id: toolchain
+        shell: msys2 {0}
+        run: |
+          pacman -Q > toolchain-ci.txt
+          echo "digest=$(sha256sum toolchain-ci.txt | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: deps
+        with:
+          path: |
+            ci-work/deps-prefix
+            ci-work/deps-src
+            ciao/vendor
+          key: ciao-clang64-${{ steps.toolchain.outputs.digest }}-${{ hashFiles('ciao/dependencies.csv', 'win_native/build_scripts/build_deps.sh') }}
+      - name: Prepare installer compiler
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --yes --no-progress
+            if ($LASTEXITCODE) { throw 'Inno Setup installation failed.' }
+          }
+      - name: Optional signing certificate
+        id: signing
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          CIAO_PFX: ${{ secrets.CIAO_SIGNING_PFX_BASE64 }}
+          CIAO_PASSWORD: ${{ secrets.CIAO_SIGNING_PFX_PASSWORD }}
+        run: |
+          if (!$env:CIAO_PFX -or !$env:CIAO_PASSWORD) { exit 0 }
+          $certificateFile=Join-Path $env:RUNNER_TEMP 'ciao-signing.pfx'
+          try {
+            [IO.File]::WriteAllBytes($certificateFile,[Convert]::FromBase64String($env:CIAO_PFX))
+            $certificate=Import-PfxCertificate -FilePath $certificateFile -Password (ConvertTo-SecureString $env:CIAO_PASSWORD -AsPlainText -Force) -CertStoreLocation Cert:\CurrentUser\My
+            "thumbprint=$($certificate.Thumbprint)" >> $env:GITHUB_OUTPUT
+          } finally { if(Test-Path $certificateFile){Remove-Item -LiteralPath $certificateFile -Force} }
+      - name: Build, test and package
+        shell: pwsh
+        env:
+          CIAO_MSYS: ${{ steps.msys.outputs.msys2-location }}
+          CIAO_CACHE_HIT: ${{ steps.deps.outputs.cache-hit }}
+          CIAO_THUMBPRINT: ${{ steps.signing.outputs.thumbprint }}
+        run: |
+          $versionText=Get-Content win_native/include/uxplay_version.h -Raw
+          $version=[regex]::Match($versionText,'UXPLAY_VERSION_TEXT "([^"]+)"').Groups[1].Value
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag does not match application version.' }
+          $buildOptions=@{MsysRoot=$env:CIAO_MSYS;WorkDir=(Join-Path $PWD 'ci-work')}
+          if($env:CIAO_CACHE_HIT -eq 'true'){$buildOptions.SkipDependencies=$true}
+          if($env:CIAO_THUMBPRINT){$buildOptions.SigningCertificateThumbprint=$env:CIAO_THUMBPRINT}
+          ./ciao/Build.ps1 @buildOptions
+          if($LASTEXITCODE){throw 'Build failed.'}
+          Get-FileHash dist/Ciao.exe,dist/CiaoSetup.exe,dist/Ciao-source.zip -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content dist/SHA256SUMS.txt
+      - name: Remove signing identity
+        if: always() && steps.signing.outputs.thumbprint != ''
+        shell: pwsh
+        env:
+          CIAO_THUMBPRINT: ${{ steps.signing.outputs.thumbprint }}
+        run: Remove-Item -LiteralPath "Cert:\CurrentUser\My\$env:CIAO_THUMBPRINT" -DeleteKey -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ciao-Windows-x64
+          path: dist/*
+          if-no-files-found: error
+      - name: Test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-logs
+          path: ci-work/build/**/Testing/Temporary/*.log
+          if-no-files-found: ignore
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ciao-Windows-x64
+          path: dist
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes --title "Ciao ${GITHUB_REF_NAME#v}"

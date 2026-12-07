@@ -1,0 +1,98 @@
+Ciao 1.4.0 - HDR / SDR compatibility test
+
+What was confirmed on this laptop
+Windows reports an 8-bit SDR display. Its advanced-color query reports HDR
+unsupported and disabled. The GPU reports HEVC Main10 decoding support;
+decoding 10-bit video and displaying HDR are separate capabilities.
+
+What this update adds
+Ciao converts incoming HDR10/PQ and HLG video to ordinary SDR on the GPU.
+It reads the video's transfer function, gamut, range and bit depth, converts
+brightness and BT.2020 color into SDR, and presents through an SDR output.
+This conversion runs automatically when tagged HDR video reaches Ciao.
+It also handles 10-bit software-decoded frames if hardware decoding fails.
+
+The Prefer SDR video checkbox gives a second compatibility route: it offers
+H.264 for mirroring, requests up to 1080p, and prefers an available SDR media
+rendition. If an HDR-only rendition is all that is offered, Ciao keeps it
+and attempts HDR-to-SDR conversion instead of creating an empty playlist.
+The setting is saved for the next launch. Turning it off restores automatic
+codec/quality selection; automatic HDR-to-SDR conversion remains available.
+
+Try the same Apple TV video with SDR preference
+1. Install CiaoSetup.exe 1.4.0. Setup replaces the older Ciao. Let it launch.
+2. Stop the current AirPlay session on the iPhone.
+3. Right-click Ciao's box icon near the Windows clock. If hidden, open the
+   ^ overflow. Enable Prefer SDR video (compatibility). The item is checked
+   when enabled. Ciao renews its receiver advertisement, ending a session
+   that was connected; wait briefly for Ciao to be listed again.
+4. Choose Mode > AirPlay video in Ciao. In the Apple TV app on the iPhone,
+   open the SAME video that failed and use the video's AirPlay button to
+   select Ciao again. Keep the title and phone the same for this comparison.
+   This test uses the app's AirPlay button; Screen Mirroring is a separate
+   test of the phone's home screen.
+5. Report whether a picture now appears, whether audio plays, or the exact
+   iPhone error. Then choose Open log in Ciao's tray menu and look near the
+   bottom for the entries described below.
+
+For an A/B comparison, stop AirPlay, turn Prefer SDR video off, then repeat
+the same title and connection. Stop/reconnect each time: changing a setting
+cannot replace the format of a session already established by the iPhone.
+
+How to read the result
+  Picture works only with Prefer SDR enabled:
+    That supports a format/codec/rendition compatibility issue for this
+    title. Keep the option on. It does not prove HDR was the sole cause,
+    because the option also changes the offered codec and stream size.
+
+  Video is received and the log says PQ/HDR10 or HLG, followed by
+  "GPU tone mapping":
+    The HDR-to-SDR path is active. If it looks wrong, report that separately
+    with the video color line and the displayed picture's appearance.
+
+  The phone gives the format error and no video arrives in the log:
+    Ciao cannot apply a picture conversion before the app sends a video.
+    This remains a sender/receiver capability or content-protection issue;
+    the message alone does not distinguish them. A TV working with that
+    video confirms that TV's playback path, but not Ciao's protocol support.
+
+  An unprotected HDR clip works but that Apple TV title still fails:
+    Ciao's HDR conversion is working for the clip. The Apple TV title's
+    remaining AirPlay/rights requirements need separate consideration.
+
+Useful log entries
+  display color: ... bits/channel 8, DXGI space 0; advanced color
+    supported=false enabled=false ... Ciao output SDR
+  SDR compatibility on: refreshing codec advertisement
+  advertising display ... codecs H.264
+  AirPlay media /play request received
+  AirPlay media: ... transfer ... primaries ... range ...
+  video color: PQ/HDR10 10-bit ... -> SDR BT.709 output (GPU tone mapping)
+  video color: HLG 10-bit ... -> SDR BT.709 output (GPU tone mapping)
+
+Some apps send a mirrored video stream instead of a URL; in that case
+there may be no /play line. The video color line still records what the
+decoder received. Do not share receiver.pem or trusted pairing-key files.
+
+Limits and acceptance checks
+The local tests exercise real D3D11 conversion on the Intel HD 520 using
+known PQ/HLG gray values, software 10-bit layouts and decoded HEVC Main10
+HLS video/audio. They do not establish whether the Apple TV iPhone app will
+accept Ciao for the user's particular protected title. The same-title
+phone test above is still required to establish the effect on that error.
+
+This build outputs SDR. It does not enable HDR on an unsupported monitor.
+Dolby Vision dynamic metadata is not processed; only a compatible HDR10
+or HLG base layer can use this conversion. FairPlay-protected Apple TV
+movies remain outside UxPlay's supported content. SDR preference and tone
+mapping do not add a licensed protected-content receiver or decrypt it.
+
+References
+  Windows display capability fields:
+    https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_6/ns-dxgi1_6-dxgi_output_desc1
+  HDR transfer and SDR tone-mapping equations:
+    SMPTE ST 2084, ITU-R BT.2100 and Reinhard luminance tone mapping.
+  Apple HLS range/rendition declarations:
+    https://developer.apple.com/streaming/hls-authoring-specification-for-apple-devices.html
+  UxPlay protected-video limitation:
+    https://github.com/FDH2/UxPlay#detailed-description-of-uxplay

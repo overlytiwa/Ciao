@@ -1,0 +1,863 @@
+﻿/**
+ *  Copyright (C) 2011-2012  Juho Vähä-Herttua
+ *
+ *  This library is free software; you can redistribute it and/or
+ *  modify it under the terms of the GNU Lesser General Public
+ *  License as published by the Free Software Foundation; either
+ *  version 2.1 of the License, or (at your option) any later version.
+ *
+ *  This library is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+ *  Lesser General Public License for more details.
+ *
+ *===================================================================
+ * modified by fduncanh 2022-2026
+ */
+
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
+#include <assert.h>
+#include <stdbool.h>
+#include <errno.h>
+
+#include "httpd.h"
+#include "netutils.h"
+#include "http_request.h"
+#include "compat.h"
+#include "logger.h"
+#include "utils.h"
+
+static const char *typename[] = {
+    [CONNECTION_TYPE_UNKNOWN] = "Unknown",
+    [CONNECTION_TYPE_RAOP]    = "RAOP",
+    [CONNECTION_TYPE_AIRPLAY] = "AirPlay",
+    [CONNECTION_TYPE_HLS] = "HLS",
+    [CONNECTION_TYPE_EVENT] = "Event"
+};
+
+struct http_connection_s {
+    int connected;
+    int socket_fd;
+    void *user_data;
+    connection_type_t type;
+    http_request_t *request;
+    int pending_remove;
+    time_t last_active;
+};
+typedef struct http_connection_s http_connection_t;
+
+struct httpd_s {
+    logger_t *logger;
+    httpd_callbacks_t callbacks;
+    int max_connections;
+    int open_connections;
+    http_connection_t *connections;
+    char nohold;
+
+    /* These variables only edited mutex locked:
+     * running  - the server thread is serving.  Cleared by httpd_stop(), or by
+     *            the thread itself when it leaves its loop after an error
+     *            (httpd_is_running() then reports 0);
+     * joined   - there is no thread to join (never started, or joined);
+     * stopping - httpd_stop() is joining the thread. */
+    int running;
+    int joined;
+    int stopping;
+    thread_handle_t thread;
+    mutex_handle_t run_mutex;
+
+    /* Server fds for accepting connections */
+    int server_fd4;
+    int server_fd6;
+
+    /* loopback socket used by httpd_stop() to interrupt select() */
+    int wakeup_fd;
+};
+
+const char *
+httpd_get_connection_typename (connection_type_t type) {
+  return typename[type];
+}
+
+int
+httpd_get_connection_socket (httpd_t *httpd, void *user_data) {
+    for (int i = 0; i < httpd->max_connections; i++) {
+        http_connection_t *connection = &httpd->connections[i];
+	if (!connection->connected) {
+            continue;
+        }
+        if (connection->user_data == user_data) {
+            return connection->socket_fd;
+        }
+    }
+    return -1;
+}
+
+int
+httpd_set_connection_type (httpd_t *httpd, void *user_data, connection_type_t type) {
+    for (int i = 0; i < httpd->max_connections; i++) {
+        http_connection_t *connection = &httpd->connections[i];
+	if (!connection->connected) {
+            continue;
+        }
+        if (connection->user_data == user_data) {
+            connection->type = type;
+            return i;
+        }
+    }
+    return -1;
+}
+  
+int
+httpd_count_connection_type (httpd_t *httpd, connection_type_t type) {
+    int count = 0;
+    for (int i = 0; i < httpd->max_connections; i++) {
+        http_connection_t *connection = &httpd->connections[i];
+        if (!connection->connected) {
+            continue;
+        }
+        if (connection->type == type) {
+            count++;
+        }
+    }
+    return count;
+}
+
+int
+httpd_get_connection_socket_by_type (httpd_t *httpd, connection_type_t type, int instance){
+    int count = 0;
+    for (int i = 0; i < httpd->max_connections; i++) {
+        http_connection_t *connection = &httpd->connections[i];
+        if (!connection->connected) {
+            continue;
+        }
+        if (connection->type == type) {
+            count++;
+            if (count == instance) {
+                return connection->socket_fd;
+            }
+        }
+    }
+    return 0;
+}
+
+void *
+httpd_get_connection_by_type (httpd_t *httpd, connection_type_t type, int instance){
+    int count = 0;
+    for (int i = 0; i < httpd->max_connections; i++) {
+        http_connection_t *connection = &httpd->connections[i];
+        if (!connection->connected) {
+            continue;
+        }
+        if (connection->type == type) {
+            count++;
+            if (count == instance) {
+                return connection->user_data;
+            }
+        }
+    }
+    return NULL;
+}
+
+/* Seconds since data was last received on the connection of user_data, or -1
+ * if user_data has no connection.  For use by the conn_request callback (like
+ * the other connection queries, it runs on the server thread). */
+int
+httpd_get_connection_idle_time (httpd_t *httpd, void *user_data) {
+    for (int i = 0; i < httpd->max_connections; i++) {
+        http_connection_t *connection = &httpd->connections[i];
+        if (!connection->connected) {
+            continue;
+        }
+        if (connection->user_data == user_data) {
+            time_t idle = time(NULL) - connection->last_active;
+            return (idle > 0 ? (int) idle : 0);
+        }
+    }
+    return -1;
+}
+
+#define MAX_CONNECTIONS 12  /* value used in AppleTV 3*/
+httpd_t *
+httpd_init(logger_t *logger, httpd_callbacks_t *callbacks, int nohold)
+{
+    httpd_t *httpd;
+    assert(logger);
+    assert(callbacks);
+
+    /* Allocate the httpd_t structure */
+    httpd = calloc(1, sizeof(httpd_t));
+    if (!httpd) {
+        return NULL;
+    }
+
+    httpd->nohold = (nohold ? 1 : 0);
+    httpd->max_connections = MAX_CONNECTIONS;  
+    httpd->connections = calloc(httpd->max_connections, sizeof(http_connection_t));
+    if (!httpd->connections) {
+        free(httpd);
+        return NULL;
+    }
+    for (int i = 0; i < httpd->max_connections; i++) {
+        httpd->connections[i].connected = 0;
+        httpd->connections[i].socket_fd = -1;
+        httpd->connections[i].user_data = NULL;
+        httpd->connections[i].type = CONNECTION_TYPE_UNKNOWN;
+        httpd->connections[i].request = NULL;
+        httpd->connections[i].pending_remove = 0;
+        httpd->connections[i].last_active = time(NULL);
+    }
+
+    /* Use the logger provided */
+    httpd->logger = logger;
+
+    /* Save callback pointers */
+    memcpy(&httpd->callbacks, callbacks, sizeof(httpd_callbacks_t));
+
+    /* Initial status joined */
+    httpd->running = 0;
+    httpd->joined = 1;
+    httpd->stopping = 0;
+    httpd->server_fd4 = -1;
+    httpd->server_fd6 = -1;
+    httpd->wakeup_fd = -1;
+    MUTEX_CREATE(httpd->run_mutex);
+
+    return httpd;
+}
+
+void
+httpd_destroy(httpd_t *httpd)
+{
+    if (httpd) {
+        httpd_stop(httpd);
+        MUTEX_DESTROY(httpd->run_mutex);
+        free(httpd->connections);
+        free(httpd);
+    }
+}
+
+static void
+httpd_remove_connection(httpd_t *httpd, http_connection_t *connection, int sock_err)
+{
+    int socket_fd = connection->socket_fd;
+    if (sock_err) {
+        logger_log(httpd->logger, LOGGER_ERR, "httpd: recv error %d on socket %d: %s",
+                   sock_err, socket_fd, SOCKET_ERROR_STRING(sock_err));
+    }
+    if (connection->pending_remove) {
+        logger_log(httpd->logger, LOGGER_DEBUG, "connection removal was requested");
+        connection->pending_remove = 0;
+    }
+    if (connection->request) {
+        http_request_destroy(connection->request);
+        connection->request = NULL;
+    }
+    logger_log(httpd->logger, LOGGER_DEBUG, "removing connection type %s socket %d conn %p", typename[connection->type],
+               socket_fd, connection->user_data);
+    if (connection->user_data) {
+        httpd->callbacks.conn_destroy(connection->user_data);
+        connection->user_data = NULL;
+    }
+    if (socket_fd != -1) {
+        if (!sock_err) {
+            shutdown(socket_fd, SHUT_WR);
+        }
+        int ret = CLOSESOCKET(socket_fd);
+        connection->socket_fd = -1;
+        if (ret == -1) {
+            logger_log(httpd->logger, LOGGER_ERR, "httpd error in CLOSESOCKET: %d %s", errno, SOCKET_ERROR_STRING(errno));
+        } else {
+            logger_log(httpd->logger, LOGGER_INFO, "Connection closed on socket %d", socket_fd);
+        }
+    }
+    if (connection->connected) {
+        connection->connected = 0;
+        httpd->open_connections--;
+    }
+    connection->type = CONNECTION_TYPE_UNKNOWN;
+}
+
+static int
+httpd_add_connection(httpd_t *httpd, int fd, unsigned char *local, int local_len, unsigned char *remote,
+                     int remote_len, unsigned int zone_id)
+{
+    void *user_data;
+    int i;
+
+    for (i=0; i<httpd->max_connections; i++) {
+        if (!httpd->connections[i].connected) {
+            break;
+        }
+    }
+    if (i == httpd->max_connections) {
+        /* This code should never be reached, we do not select server_fds when full */
+        logger_log(httpd->logger, LOGGER_INFO, "Max connections reached");
+        return -1;
+    }
+    user_data = httpd->callbacks.conn_init(httpd->callbacks.opaque, local, local_len, remote, remote_len, zone_id);
+    if (!user_data) {
+        /* not admitted by the host, or out of memory: the caller closes the socket */
+        logger_log(httpd->logger, LOGGER_INFO, "connection on socket %d was not set up; closing it", fd);
+        return -1;
+    }
+
+    httpd->open_connections++;
+    httpd->connections[i].socket_fd = fd;
+    httpd->connections[i].connected = 1;
+    httpd->connections[i].user_data = user_data;
+    httpd->connections[i].pending_remove = 0;
+    httpd->connections[i].type = CONNECTION_TYPE_UNKNOWN;   //should not be necessary ...
+    httpd->connections[i].last_active = time(NULL);
+    return 0;
+}
+
+static int
+httpd_accept_connection(httpd_t *httpd, int server_fd, int is_ipv6)
+{
+    struct sockaddr_storage remote_saddr;
+    socklen_t remote_saddrlen;
+    struct sockaddr_storage local_saddr;
+    socklen_t local_saddrlen;
+    unsigned char *local, *remote;
+    unsigned short port;
+    unsigned int local_zone_id, remote_zone_id;
+    int local_len, remote_len;
+    int ret, fd;
+
+    remote_saddrlen = sizeof(remote_saddr);
+    fd = accept(server_fd, (struct sockaddr *)&remote_saddr, &remote_saddrlen);
+    if (fd == -1) {
+        /* FIXME: Error happened */
+        int sock_err = SOCKET_GET_ERROR();
+        logger_log(httpd->logger, LOGGER_ERR, "httpd: error in accept: %d %s",
+                   sock_err, SOCKET_ERROR_STRING(sock_err));
+        return -1;
+    }
+
+    local_saddrlen = sizeof(local_saddr);
+    ret = getsockname(fd, (struct sockaddr *)&local_saddr, &local_saddrlen);
+    if (ret == -1) {
+        shutdown(fd, SHUT_RDWR);
+        CLOSESOCKET(fd);
+        return 0;
+    }
+
+    local = netutils_get_address(&local_saddr, &local_len, &local_zone_id, &port);   
+    logger_log(httpd->logger, LOGGER_INFO, "Accepted %s client on socket %d, port %u",
+               (is_ipv6 ? "IPv6"  : "IPv4"), fd, port);
+    remote = netutils_get_address(&remote_saddr, &remote_len, &remote_zone_id, NULL);
+
+    // is it correct that ipv6 link-local local and remote zone id should be the same, as asserted below? 
+    if (local_zone_id != remote_zone_id) {
+        logger_log(httpd->logger, LOGGER_INFO, "ipv6 zone_id mismatch: local_zone_id = %u, remote_zone_id = %u",
+		   local_zone_id, remote_zone_id);
+    }      
+    assert (local_zone_id == remote_zone_id);
+
+    ret = httpd_add_connection(httpd, fd, local, local_len, remote, remote_len, local_zone_id);
+    if (ret == -1) {
+        shutdown(fd, SHUT_RDWR);
+        CLOSESOCKET(fd);
+        return 0;
+    }
+    return 1;
+}
+
+bool
+httpd_nohold(httpd_t *httpd) {
+    return (httpd->nohold ? true: false);
+}
+
+void
+httpd_remove_known_connections(httpd_t *httpd) {
+    for (int i = 0; i < httpd->max_connections; i++) {
+        http_connection_t *connection = &httpd->connections[i];
+        if (!connection->connected || connection->type == CONNECTION_TYPE_UNKNOWN) {
+            continue;
+        }
+        connection->pending_remove = 1;
+    }
+}
+
+void
+httpd_remove_connections_by_type(httpd_t *httpd, connection_type_t type) {
+    for (int i = 0; i < httpd->max_connections; i++) {
+        http_connection_t *connection = &httpd->connections[i];
+        if (!connection->connected || connection->type != type) {
+            continue;
+        }
+        connection->pending_remove = 1;
+    }
+}
+
+/* A failing accept() or select() does not end the server: an accept error
+ * concerns only the connection that was being accepted (for example the peer
+ * gave up during the handshake), and select can fail for a passing reason.
+ * The call is retried; once more than HTTPD_FAILURE_BACKOFF_AFTER failures
+ * have happened in a row each retry first waits HTTPD_FAILURE_BACKOFF_MS, and
+ * after HTTPD_MAX_FAILURES in a row the server thread gives up and ends:
+ * httpd_is_running() then returns 0, and httpd_stop() + httpd_start() bring
+ * the server back with new sockets. */
+#define HTTPD_FAILURE_BACKOFF_AFTER 3
+#define HTTPD_FAILURE_BACKOFF_MS 100
+#define HTTPD_MAX_FAILURES 30
+
+/* Returns 1 if the server thread should give up after this many failures in
+ * a row, otherwise 0 (after the back-off wait, if one is due). */
+static int
+httpd_failure_backoff(int failures)
+{
+    if (failures >= HTTPD_MAX_FAILURES) {
+        return 1;
+    }
+    if (failures > HTTPD_FAILURE_BACKOFF_AFTER) {
+        Sleep(HTTPD_FAILURE_BACKOFF_MS);
+    }
+    return 0;
+}
+
+static THREAD_RETVAL
+httpd_thread(void *arg)
+{
+    httpd_t *httpd = arg;
+    char buffer[1024];
+    int timeout_limit = 60; //drop connection after 60 secs of silence
+    /* failures in a row of select() and of accept() on each server socket */
+    int select_failures = 0;
+    int accept_failures4 = 0;
+    int accept_failures6 = 0;
+    /* the thread leaves because of an error, not because of httpd_stop() */
+    bool gave_up = false;
+
+    bool logger_debug = (logger_get_level(httpd->logger) >= LOGGER_DEBUG);
+    assert(httpd);
+
+    while (1) {
+        fd_set rfds;
+        struct timeval tv;
+        int nfds = 0;
+        int nfds_set = 0;
+        time_t now = time(NULL);
+
+        MUTEX_LOCK(httpd->run_mutex);
+        if (!httpd->running) {
+            MUTEX_UNLOCK(httpd->run_mutex);
+            break;
+        }
+        MUTEX_UNLOCK(httpd->run_mutex);
+
+        /* select() is interrupted by httpd_stop() through wakeup_fd, so this
+         * timeout only paces the idle-connection housekeeping */
+        tv.tv_sec = 1;
+        tv.tv_usec = 5000;
+
+        /* Get the correct nfds value and set rfds */
+        FD_ZERO(&rfds);
+        if (httpd->wakeup_fd != -1) {
+            FD_SET(httpd->wakeup_fd, &rfds);
+            if (nfds <= httpd->wakeup_fd) {
+                nfds = httpd->wakeup_fd + 1;
+            }
+        }
+        if (httpd->open_connections < httpd->max_connections) {
+            if (httpd->server_fd4 != -1) {
+                FD_SET(httpd->server_fd4, &rfds);
+                if (nfds <= httpd->server_fd4) {
+                    nfds = httpd->server_fd4+1;
+                }
+            }
+            if (httpd->server_fd6 != -1) {
+                FD_SET(httpd->server_fd6, &rfds);
+                if (nfds <= httpd->server_fd6) {
+                    nfds = httpd->server_fd6+1;
+                }
+            }
+        }
+        for (int i = 0; i < httpd->max_connections; i++) {
+            int socket_fd;
+            http_connection_t *connection = &httpd->connections[i];
+            if (!connection->connected) {
+                continue;
+            }
+            if (connection->pending_remove) {
+                httpd_remove_connection(httpd, connection, 0);
+                continue;
+            }
+            if (now - connection->last_active > timeout_limit) {
+                logger_log(httpd->logger, LOGGER_WARNING,
+                           "httpd closing dead connection on socket %d after timeout_limit = %d seconds of inactivity",
+                            connection->socket_fd, timeout_limit);
+                httpd_remove_connection(httpd, connection, 0);
+                continue;
+            }
+            socket_fd = connection->socket_fd;
+            FD_SET(socket_fd, &rfds);
+            if (nfds <= socket_fd) {
+                nfds = socket_fd + 1;
+            }
+        }
+
+        nfds_set = select(nfds, &rfds, NULL, NULL, &tv);
+        if (nfds_set == 0) {
+            /* Timeout happened */
+            select_failures = 0;
+            continue;
+        } else if (nfds_set == -1) {
+            int sock_err = SOCKET_GET_ERROR();
+            select_failures++;
+            logger_log(httpd->logger, LOGGER_ERR,
+                       "httpd error in select: %d %s (%d in a row)", sock_err, SOCKET_ERROR_STRING(sock_err),
+                       select_failures);
+            if (httpd_failure_backoff(select_failures)) {
+                logger_log(httpd->logger, LOGGER_ERR, "httpd: select keeps failing (last error %d %s): "
+                           "ending the server thread", sock_err, SOCKET_ERROR_STRING(sock_err));
+                gave_up = true;
+                break;
+            }
+            /* retry: the loop re-checks httpd->running first */
+            continue;
+        }
+        select_failures = 0;
+        if (httpd->wakeup_fd != -1 && FD_ISSET(httpd->wakeup_fd, &rfds)) {
+            /* stop request (or spurious wakeup): re-check httpd->running */
+            netutils_wakeup_drain(httpd->wakeup_fd);
+            continue;
+        }
+
+        /* A failed accept (logged with its error code by httpd_accept_connection)
+         * is not an error of the server socket: the data of the open connections
+         * is still handled below, and the next select tries again. */
+        if (httpd->open_connections < httpd->max_connections &&
+            httpd->server_fd4 != -1 && FD_ISSET(httpd->server_fd4, &rfds)) {
+            int ret = httpd_accept_connection(httpd, httpd->server_fd4, 0);
+            if (ret == -1) {
+                accept_failures4++;
+                if (httpd_failure_backoff(accept_failures4)) {
+                    logger_log(httpd->logger, LOGGER_ERR, "httpd: accept failed %d times in a row on the IPv4 "
+                               "server socket: ending the server thread", accept_failures4);
+                    gave_up = true;
+                    break;
+                }
+            } else {
+                accept_failures4 = 0;
+                if (ret == 0) {
+                    continue;
+                }
+            }
+        }
+        if (httpd->open_connections < httpd->max_connections &&
+            httpd->server_fd6 != -1 && FD_ISSET(httpd->server_fd6, &rfds)) {
+            int ret = httpd_accept_connection(httpd, httpd->server_fd6, 1);
+            if (ret == -1) {
+                accept_failures6++;
+                if (httpd_failure_backoff(accept_failures6)) {
+                    logger_log(httpd->logger, LOGGER_ERR, "httpd: accept failed %d times in a row on the IPv6 "
+                               "server socket: ending the server thread", accept_failures6);
+                    gave_up = true;
+                    break;
+                }
+            } else {
+                accept_failures6 = 0;
+                if (ret == 0) {
+                    continue;
+                }
+            }
+        }
+        for (int i = 0; i < httpd->max_connections; i++) {
+            int recv_datalen = 0;
+            http_connection_t *connection = &httpd->connections[i];
+
+            if (!connection->connected) {
+                continue;
+            }
+            if (!FD_ISSET(connection->socket_fd, &rfds)) {
+                continue;
+            }
+            /* If not in the middle of request, allocate one */
+            if (!connection->request) {
+                connection->request = http_request_init();
+                assert(connection->request);
+                logger_log(httpd->logger, LOGGER_DEBUG, "new request, connection %d, socket %d type %s",
+                           i, connection->socket_fd, typename [connection->type]);
+            }
+
+            logger_log(httpd->logger, LOGGER_DEBUG, "httpd receiving on socket %d, connection %d",
+                       connection->socket_fd, i);
+            if (logger_debug) {
+                logger_log(httpd->logger, LOGGER_DEBUG,"\nhttpd: current connections:");
+                for (int i = 0; i < httpd->max_connections; i++) {
+                    http_connection_t *connection = &httpd->connections[i];
+                    if (!connection->connected || !connection->socket_fd) {
+                        continue;
+                    }
+                    if (!FD_ISSET(connection->socket_fd, &rfds)) {
+                        logger_log(httpd->logger, LOGGER_DEBUG, "connection %d type %d socket %d  conn %p %s", i,
+                                   connection->type, connection->socket_fd,
+                                   connection->user_data, typename [connection->type]);
+                    } else {
+                        logger_log(httpd->logger, LOGGER_DEBUG, "connection %d type %d socket %d  conn %p %s ACTIVE CONNECTION",
+                                   i, connection->type, connection->socket_fd, connection->user_data, typename [connection->type]);
+                    }
+                }
+                logger_log(httpd->logger, LOGGER_DEBUG, " ");
+            }
+
+            int ret = (int) recv(connection->socket_fd, buffer, sizeof(buffer), 0);
+            if (ret == 0) {
+                httpd_remove_connection(httpd, connection, 0);
+                continue;
+            } else if (ret == -1) {
+                if (errno == SOCKET_ERRORNAME(EAGAIN) || errno == SOCKET_ERRORNAME(EWOULDBLOCK) || errno == SOCKET_ERRORNAME(EINTR)) {
+                    continue;
+                } else {
+                    httpd_remove_connection(httpd, connection, SOCKET_GET_ERROR());
+                    continue;
+                }
+            } else {
+                connection->last_active = time(NULL);
+                recv_datalen = ret;
+            }
+            /* Parse HTTP request from data read from connection */	    
+            ret = http_request_add_data(connection->request, buffer, (size_t) recv_datalen);
+            if (http_request_has_error(connection->request)) {
+                char *data = utils_data_to_text((const char *) buffer, recv_datalen);
+                logger_log(httpd->logger, LOGGER_ERR, "httpd error in parsing: %s\n%s\n%s",
+                           http_request_get_error_name(connection->request),
+                           http_request_get_error_description(connection->request),
+                           data);
+                free (data);
+                httpd_remove_connection(httpd, connection, 0);
+                continue;
+            }
+
+            /* If request is finished, process and deallocate */
+            if (http_request_is_complete(connection->request)) {
+                http_response_t *response = NULL;
+                // Callback the received data to raop
+                if (logger_debug) {
+                    const char *method = http_request_get_method(connection->request);
+                    const char *url = http_request_get_url(connection->request);
+                    const char *protocol = http_request_get_protocol(connection->request);
+                    logger_log(httpd->logger, LOGGER_INFO, "httpd request received on socket %d, "
+                               "connection %d, method = %s, url = %s, protocol = %s",
+                               connection->socket_fd, i, method, url, protocol);
+                }
+                httpd->callbacks.conn_request(connection->user_data, connection->request, &response);
+ 
+                if (response) {
+                    int datalen = 0;
+                    /* Get response data and datalen */
+                    const char *data = http_response_get_data(response, &datalen);
+
+                    int written = 0;
+                    while (written < datalen) {
+                        int ret = send(connection->socket_fd, data + written, datalen - written, 0);
+                        if (ret == -1) {
+                            logger_log(httpd->logger, LOGGER_ERR, "httpd error in sending data");
+                            break;
+                        }
+                        written += ret;
+                    }
+
+                    if (http_response_get_disconnect(response)) {
+                        logger_log(httpd->logger, LOGGER_INFO, "Disconnecting on software request");
+                        httpd_remove_connection(httpd, connection, 0);
+                    }
+                    http_response_destroy(response);
+                } else {
+                    logger_log(httpd->logger, LOGGER_WARNING, "httpd didn't get response");
+                }
+
+                http_request_destroy(connection->request);
+                connection->request = NULL;
+
+            } else {
+                logger_log(httpd->logger, LOGGER_DEBUG, "Request not complete, waiting for more data...");
+            }
+        }
+    }
+
+    /* Remove all connections that are still connected */
+    for (int i = 0; i < httpd->max_connections; i++) {
+        http_connection_t *connection = &httpd->connections[i];
+
+        if (!connection->connected) {
+            continue;
+        }
+        logger_log(httpd->logger, LOGGER_INFO, "Removing connection for socket %d", connection->socket_fd);
+        httpd_remove_connection(httpd, connection, 0);
+    }
+
+    /* Close server sockets since they are not used any more */
+    if (httpd->server_fd4 != -1) {
+        shutdown(httpd->server_fd4, SHUT_RDWR);
+        CLOSESOCKET(httpd->server_fd4);
+        httpd->server_fd4 = -1;
+    }
+    if (httpd->server_fd6 != -1) {
+        shutdown(httpd->server_fd6, SHUT_RDWR);
+        CLOSESOCKET(httpd->server_fd6);
+        httpd->server_fd6 = -1;
+    }
+
+    // Ensure running reflects the actual state
+    /* (last use of run_mutex by this thread: httpd_start() relies on it when
+     * it joins a thread that ended by itself) */
+    MUTEX_LOCK(httpd->run_mutex);
+    httpd->running = 0;
+    MUTEX_UNLOCK(httpd->run_mutex);
+
+    if (gave_up) {
+        logger_log(httpd->logger, LOGGER_ERR, "httpd: the server thread ended after the errors above: all "
+                   "connections were closed and the server no longer listens (httpd_is_running() reports 0) "
+                   "until httpd_stop() and httpd_start() are called");
+    }
+    logger_log(httpd->logger, LOGGER_DEBUG, "Exiting httpd thread");
+
+    return 0;
+}
+
+/* closes the server sockets of a start that did not complete */
+static void
+httpd_close_server_sockets(httpd_t *httpd)
+{
+    if (httpd->server_fd4 != -1) {
+        CLOSESOCKET(httpd->server_fd4);
+        httpd->server_fd4 = -1;
+    }
+    if (httpd->server_fd6 != -1) {
+        CLOSESOCKET(httpd->server_fd6);
+        httpd->server_fd6 = -1;
+    }
+}
+
+int
+httpd_start(httpd_t *httpd, unsigned short *port)
+{
+    /* How many connection attempts are kept in queue */
+    int backlog = 5;
+
+    assert(httpd);
+    assert(port);
+
+    MUTEX_LOCK(httpd->run_mutex);
+    if (httpd->running || httpd->stopping) {
+        /* already serving (or httpd_stop() is still joining the thread) */
+        MUTEX_UNLOCK(httpd->run_mutex);
+        return 0;
+    }
+    if (!httpd->joined) {
+        /* The previous server thread ended by itself after an error and was not
+         * stopped since: join it before starting again.  It no longer needs
+         * run_mutex (clearing running was its last locked step). */
+        THREAD_JOIN(httpd->thread);
+        httpd->joined = 1;
+        netutils_wakeup_close(httpd->wakeup_fd);
+        httpd->wakeup_fd = -1;
+    }
+
+    httpd->server_fd4 = netutils_init_socket(port, 0, 0);
+    if (httpd->server_fd4 == -1) {
+        int sock_err = SOCKET_GET_ERROR();
+        logger_log(httpd->logger, LOGGER_ERR, "Error initialising socket %d %s", sock_err, SOCKET_ERROR_STRING(sock_err));
+        MUTEX_UNLOCK(httpd->run_mutex);
+        return -1;
+    }
+    httpd->server_fd6 = netutils_init_socket(port, 1, 0);
+        if (httpd->server_fd6 == -1) {
+            logger_log(httpd->logger, LOGGER_WARNING, "Error initialising IPv6 socket %d", SOCKET_GET_ERROR());
+            logger_log(httpd->logger, LOGGER_WARNING, "Continuing without IPv6 support");
+        }
+
+    if (httpd->server_fd4 != -1 && listen(httpd->server_fd4, backlog) == -1) {
+        int sock_err = SOCKET_GET_ERROR();
+        logger_log(httpd->logger, LOGGER_ERR, "Error listening to IPv4 socket: %d %s",
+                   sock_err, SOCKET_ERROR_STRING(sock_err));
+        httpd_close_server_sockets(httpd);
+        MUTEX_UNLOCK(httpd->run_mutex);
+        return -2;
+    }
+    if (httpd->server_fd6 != -1 && listen(httpd->server_fd6, backlog) == -1) {
+        int sock_err = SOCKET_GET_ERROR();
+        logger_log(httpd->logger, LOGGER_ERR, "Error listening to IPv6 socket: %d %s",
+                   sock_err, SOCKET_ERROR_STRING(sock_err));
+        httpd_close_server_sockets(httpd);
+        MUTEX_UNLOCK(httpd->run_mutex);
+        return -2;
+    }
+    httpd->wakeup_fd = netutils_wakeup_open();
+    if (httpd->wakeup_fd == -1) {
+        logger_log(httpd->logger, LOGGER_WARNING, "httpd: could not open wakeup socket (error %d): "
+                   "shutdown will wait for the select() timeout", SOCKET_GET_ERROR());
+    }
+    logger_log(httpd->logger, LOGGER_INFO, "Initialized server socket(s)");
+
+    /* Set values correctly and create new thread */
+    httpd->running = 1;
+    httpd->joined = 0;
+    /* (pthread_create directly rather than THREAD_CREATE, to keep its error code) */
+    int thread_err = pthread_create(&httpd->thread, NULL, httpd_thread, httpd);
+    if (thread_err) {
+        logger_log(httpd->logger, LOGGER_ERR, "httpd: could not create the server thread: error %d", thread_err);
+        httpd->running = 0;
+        httpd->joined = 1;
+        httpd_close_server_sockets(httpd);
+        netutils_wakeup_close(httpd->wakeup_fd);
+        httpd->wakeup_fd = -1;
+        MUTEX_UNLOCK(httpd->run_mutex);
+        return -3;
+    }
+    MUTEX_UNLOCK(httpd->run_mutex);
+
+    return 1;
+}
+
+/* Whether the server thread is serving.  Returns 0 before httpd_start(), from
+ * the moment httpd_stop() is called, and also once the thread has ended by
+ * itself after an error: in that case call httpd_stop() and then httpd_start()
+ * (from any one thread) to bring the server back. */
+int
+httpd_is_running(httpd_t *httpd)
+{
+    int running;
+
+    assert(httpd);
+
+    MUTEX_LOCK(httpd->run_mutex);
+    running = httpd->running;
+    MUTEX_UNLOCK(httpd->run_mutex);
+
+    return running;
+}
+
+void
+httpd_stop(httpd_t *httpd)
+{
+    assert(httpd);
+
+    /* Nothing to do if the thread was never started or is already joined (or
+     * is being joined by another caller).  Otherwise it is joined whatever
+     * "running" says: a thread that ended by itself has cleared that flag,
+     * and must still be joined here before httpd_start() can be used again. */
+    MUTEX_LOCK(httpd->run_mutex);
+    if (httpd->joined || httpd->stopping) {
+        MUTEX_UNLOCK(httpd->run_mutex);
+        return;
+    }
+    httpd->stopping = 1;
+    httpd->running = 0;
+    MUTEX_UNLOCK(httpd->run_mutex);
+
+    netutils_wakeup_signal(httpd->wakeup_fd);
+    THREAD_JOIN(httpd->thread);
+
+    MUTEX_LOCK(httpd->run_mutex);
+    httpd->joined = 1;
+    httpd->stopping = 0;
+    netutils_wakeup_close(httpd->wakeup_fd);
+    httpd->wakeup_fd = -1;
+    MUTEX_UNLOCK(httpd->run_mutex);
+}

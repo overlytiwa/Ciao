@@ -1,0 +1,20 @@
+# build output and packages
+build/
+dist/
+# local tool and editor state
+.vs/
+.vscode/
+.claude/
+__pycache__/
+ci-work/
+ciao/vendor/*.tar.gz
+*.pfx
+*.p12
+*.pem
+*.key
+AGENTS.md
+README_AI.md
+CLAUDE.md
+GEMINI.md
+.codex/
+.agents/
