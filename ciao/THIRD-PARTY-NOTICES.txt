@@ -1,4 +1,4 @@
-Ciao 1.4.0 - third-party notices
+Ciao 1.4.1 - third-party notices
 
 Ciao is derived from bestkakkoii/MirrorDock, pinned at
 a9ac769a14bc65eed5b5657a706fb1a3cbd4ee5a, itself derived from FDH2/UxPlay.

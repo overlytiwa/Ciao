@@ -41,7 +41,7 @@ for component in ['crt','compiler-rt','libunwind']:
 # Include the actual package list for this build, along with source archive locks.
 if (work/'toolchain-packages.txt').exists():shutil.copy2(work/'toolchain-packages.txt',root/'ciao/toolchain-packages.txt')
 with zipfile.ZipFile(dist/'Ciao-source.zip','w',zipfile.ZIP_DEFLATED,compresslevel=6) as z:
-    for path,relative in source_files(root):z.write(path,Path('Ciao')/relative)
+    for path,relative in source_files(root,exclude_roots=[work]):z.write(path,Path('Ciao')/relative)
 shutil.copy2(dist/'Ciao-source.zip',stage/'Ciao-source.zip')
 (dist/'runtime-imports.json').write_text(json.dumps({'architecture':'x86_64','imports':imports,'non_system_dependencies':unknown},indent=2))
 for name in ['Ciao.exe','Ciao-source.zip']:

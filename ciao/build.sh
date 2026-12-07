@@ -22,4 +22,5 @@ cmake -S "$source_dir" -B "$work_dir/build" -G Ninja \
   -DCMAKE_EXE_LINKER_FLAGS='-static -Wl,--gc-sections' -Wno-dev
 cmake --build "$work_dir/build" -j 4
 ctest --test-dir "$work_dir/build/win_native" --output-on-failure
+python "$source_dir/ciao/tests/test_source_package.py"
 pacman -Q > "$work_dir/toolchain-packages.txt"

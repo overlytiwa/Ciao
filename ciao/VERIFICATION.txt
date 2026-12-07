@@ -1,3 +1,22 @@
+Ciao 1.4.1 packaging verification - 7 December 2026
+
+The first GitHub build/test/installer run succeeded, but artifact inspection
+found that the source export included the in-tree ci-work dependency/build
+directory. The provisional 1.4.0 cloud release was returned to draft; its
+tag/source history was retained. Local 1.4.0 packages used an outer work
+folder and were unaffected. The corrected public release is 1.4.1.
+
+Source packaging now excludes ci-work and any explicitly supplied custom
+build directory, while preserving all four pinned vendor source archives.
+A Python regression test covers in-tree CI output, custom output, outer
+work directories, AI instruction files, keys and public source export.
+It runs during every native build alongside the five existing CTest suites.
+The Home/Recent Apps implementation, icon, guide and signing support are
+unchanged from 1.4.0; only version metadata and packaging change here.
+Physical gesture confirmation and user-provided screenshots remain pending.
+
+Historical verification
+------------------------------------------------------------
 Ciao 1.4.0 verification - 7 December 2026
 
 User follow-up: the user confirmed that PC control now works wirelessly.

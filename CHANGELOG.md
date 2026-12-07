@@ -1,5 +1,11 @@
 # Ciao changelog
 
+## 1.4.1 - 2026-12-07
+
+- Exclude CI and custom build folders from corresponding-source packages.
+- Add packaging-boundary regression checks to local and GitHub builds.
+- The 1.4.0 cloud release was returned to draft after its oversized source export was detected.
+
 ## 1.4.0 - 2026-12-07
 
 - Phone input receives the bottom edge in Control mode; Ctrl+Alt preserves Windows resize/move.

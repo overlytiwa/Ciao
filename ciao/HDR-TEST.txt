@@ -1,4 +1,4 @@
-Ciao 1.4.0 - HDR / SDR compatibility test
+Ciao 1.4.1 - HDR / SDR compatibility test
 
 What was confirmed on this laptop
 Windows reports an 8-bit SDR display. Its advanced-color query reports HDR
@@ -20,7 +20,7 @@ The setting is saved for the next launch. Turning it off restores automatic
 codec/quality selection; automatic HDR-to-SDR conversion remains available.
 
 Try the same Apple TV video with SDR preference
-1. Install CiaoSetup.exe 1.4.0. Setup replaces the older Ciao. Let it launch.
+1. Install CiaoSetup.exe 1.4.1. Setup replaces the older Ciao. Let it launch.
 2. Stop the current AirPlay session on the iPhone.
 3. Right-click Ciao's box icon near the Windows clock. If hidden, open the
    ^ overflow. Enable Prefer SDR video (compatibility). The item is checked
