@@ -63,7 +63,7 @@ hr { border: 0; border-top: 1px solid #999; }
   .sidebar-links { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0; }
   .sidebar-links strong { display: none; }
   .sidebar-links a { margin: 0; }
-  .platform, .sidebar > a, .sidebar > hr:last-of-type { display: none; }
+  .platform, .sidebar > a:not(.brand), .sidebar > hr:last-of-type { display: none; }
   main { padding: 20px 2px 0; }
   .news { grid-column: 1; padding-top: 12px; }
   .downloads { width: 100%; }
