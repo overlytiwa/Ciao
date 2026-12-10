@@ -1,5 +1,13 @@
 # Ciao changelog
 
+## 1.4.2 - 2026-12-10
+
+- Remove the F6/F7 Home and Recent Apps shortcuts and tray commands.
+- Add experimental local Wi-Fi connection without a router, with a password and scoped firewall rule.
+- Discover Ciao on Wi-Fi Direct access points and offline local networks.
+- Include a first-build launcher and native network-selection regression tests.
+- Publish new versions through the existing Windows build after merging to main.
+
 ## 1.4.1 - 2026-12-07
 
 - Exclude CI and custom build folders from corresponding-source packages.
