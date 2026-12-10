@@ -1,5 +1,10 @@
 # Ciao changelog
 
+## 1.4.4 - 2026-12-10
+
+- Keep video sessions loading while YouTube playlists are being transferred, instead of reporting playback finished before a player exists.
+- Test early playback-info polling against the production native backend, including delays before master and media playlists arrive.
+
 ## 1.4.3 - 2026-12-10
 
 - Fix the iPhone video pairing connection being silently dropped when RTSP requests omit CSeq.
