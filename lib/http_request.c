@@ -19,6 +19,7 @@
 #include <string.h>
 #include <assert.h>
 #include <stdio.h>
+#include <strings.h>
 
 #include "http_request.h"
 #include "llhttp/llhttp.h"
@@ -257,6 +258,70 @@ http_request_add_data(http_request_t *request, const char *data, size_t datalen)
         llhttp_resume_after_upgrade(&request->parser);
     }
     return ret;
+}
+
+int
+http_request_add_event_data(http_request_t *request, const char *data, size_t datalen)
+{
+    /* Reverse HTTP carries responses, not requests. Feeding these replies to
+       llhttp's HTTP_REQUEST parser closes YouTube's playlist event channel. */
+    const size_t limit = 65536;
+    if (datalen > limit - request->datalen) {
+        return -1;
+    }
+    char *buffer = realloc(request->data, request->datalen + datalen + 1);
+    if (!buffer) {
+        return -1;
+    }
+    request->data = buffer;
+    memcpy(buffer + request->datalen, data, datalen);
+    request->datalen += datalen;
+    buffer[request->datalen] = '\0';
+
+    while (request->datalen) {
+        const char *end = strstr(buffer, "\r\n\r\n");
+        if (!end) {
+            return request->datalen == limit ? -1 : 0;
+        }
+        if (strncmp(buffer, "HTTP/1.1 ", 9) && strncmp(buffer, "HTTP/1.0 ", 9) &&
+            strncmp(buffer, "EVENT/1.0 ", 10)) {
+            return -1;
+        }
+        size_t header_len = (size_t) (end - buffer) + 4;
+        size_t body_len = 0;
+        int have_length = 0;
+        const char *line = strstr(buffer, "\r\n") + 2;
+        while (line < end) {
+            const char *line_end = strstr(line, "\r\n");
+            size_t line_len = (size_t) (line_end - line);
+            if (line_len >= 18 && !strncasecmp(line, "Transfer-Encoding:", 18)) {
+                return -1; /* PTTH acknowledgements use Content-Length. */
+            }
+            if (line_len >= 15 && !strncasecmp(line, "Content-Length:", 15)) {
+                if (have_length++) {
+                    return -1;
+                }
+                const char *value = line + 15;
+                while (value < line_end && (*value == ' ' || *value == '\t')) ++value;
+                const char *digits = value;
+                while (value < line_end && *value >= '0' && *value <= '9') {
+                    unsigned int digit = (unsigned int) (*value++ - '0');
+                    if (body_len > (limit - digit) / 10) return -1;
+                    body_len = body_len * 10 + digit;
+                }
+                if (digits == value) return -1;
+                while (value < line_end && (*value == ' ' || *value == '\t')) ++value;
+                if (value != line_end) return -1;
+            }
+            line = line_end + 2;
+        }
+        if (body_len > limit - header_len) return -1;
+        size_t message_len = header_len + body_len;
+        if (request->datalen < message_len) return 0;
+        request->datalen -= message_len;
+        memmove(buffer, buffer + message_len, request->datalen + 1);
+    }
+    return 0;
 }
 
 int

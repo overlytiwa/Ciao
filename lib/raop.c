@@ -234,10 +234,9 @@ conn_request(void *ptr, http_request_t *request, http_response_t **response) {
     logger_log(raop->logger, LOGGER_DEBUG, "conn_request");
     bool logger_debug = (logger_get_level(raop->logger) >= LOGGER_DEBUG);
 
-    /* All requests arriving here have been parsed by llhttp to obtain
-       method | url | protocol.  Only RAOP connections from the AirPlay client
-       (RTSP/1.0, with a CSeq header) are served: AirPlay video streaming (HLS,
-       HTTP/1.1 requests without CSeq) is not part of this build. */
+    /* Video handoff has its own connection. iOS starts that connection with
+       RTSP pair-setup/pair-verify without CSeq, then switches to HTTP for HLS.
+       It must coexist with the client's active RAOP audio connection. */
     const char *method = http_request_get_method(request);
     const char *url = http_request_get_url(request);
     const char *protocol = http_request_get_protocol(request);
@@ -278,7 +277,14 @@ conn_request(void *ptr, http_request_t *request, http_response_t **response) {
 
     const char *session_id=http_request_get_header(request,"X-Apple-Session-ID");
     if(!cseq) {
-        if(strcmp(protocol,"HTTP/1.1"))return;
+        if (strcmp(protocol, "HTTP/1.1") && strcmp(protocol, "HTTP/1.0") &&
+            strcmp(protocol, "RTSP/1.0")) {
+            *response = http_response_create();
+            http_response_init(*response, "HTTP/1.1", 400, "Bad Request");
+            http_response_add_header(*response, "Content-Length", "0");
+            http_response_finish(*response, NULL, 0);
+            return;
+        }
         hls_request=!strcmp(method,"GET") && strstr(url,".m3u8")!=NULL;
         if(conn->connection_type==CONNECTION_TYPE_UNKNOWN) {
             conn->connection_type=hls_request?CONNECTION_TYPE_HLS:CONNECTION_TYPE_AIRPLAY;
@@ -441,7 +447,7 @@ conn_request(void *ptr, http_request_t *request, http_response_t **response) {
         } else {
             http_response_init(*response, protocol, 501, "Not Implemented");
         }
-    } else if (!hls_request && !strcmp(protocol, "HTTP/1.1")) {
+    } else if (!hls_request && (!strcmp(protocol, "HTTP/1.1") || !strcmp(protocol, "HTTP/1.0"))) {
         if (!strcmp(method, "POST")) {
             if (!strcmp(url, "/reverse")) {
                 handler = &http_handler_reverse;
