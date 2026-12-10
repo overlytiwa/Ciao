@@ -1,7 +1,9 @@
-Ciao 1.4.5 candidate verification - pending phone confirmation
+Ciao 1.4.5 video playback verification - 10 December 2026
 
-Do not merge this candidate until the user confirms functional video playback
-on the phone. Passing automated checks alone does not satisfy that condition.
+The user confirmed that both video and sound work from YouTube on the phone
+with the 1.4.5 candidate built from bbb291016b5a28cc6f26514897e86c27349f7c9b.
+The receiver log identifies H.264 1920x1080 and a media seek request.
+This satisfies the user's physical-playback condition for merging this fix.
 
 The 1.4.4 phone attempt now delivers playlists to the native player, which
 reports no supported media streams. Locally inspected media playlists have
@@ -17,6 +19,11 @@ reproduce failure with the old extension policy on extensionless URLs, then
 decode real video/audio frames with the candidate options. The diagnostic
 probe can also be run privately against a real receiver's local playlists.
 No private phone playlists, signed URLs or media are committed or uploaded.
+
+All nine CI test suites passed. A private local replay of the real initial
+YouTube segments reproduced zero streams with the old extension policy; the
+new policy found eight streams and decoded six video frames and four audio
+frames. Physical phone playback was confirmed only after these checks.
 
 Historical verification
 ------------------------------------------------------------
