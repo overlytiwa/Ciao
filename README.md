@@ -21,6 +21,22 @@ The phone window opens when you connect. It follows rotation and preserves
 the phone's proportions. Close the window to disconnect; Ciao keeps listening.
 Right-click the pizza-box icon near the Windows clock for settings and **Quit**.
 
+### Without a router
+
+Choose **Connect without a router...** from Ciao's tray menu, allow the Windows
+prompt, then click **Start local Wi-Fi**. On the iPhone, join the displayed
+network in **Settings → Wi-Fi** using its password. Stay connected if the
+phone reports no internet, then choose **Screen Mirroring → Ciao**.
+
+This creates a local access point on the PC. No router, internet subscription
+or companion iPhone app is needed. Wi-Fi must be on and the adapter must support
+Wi-Fi Direct. Turn Windows Mobile hotspot off first. Keep the connection window
+open; **Stop**, closing that window, or quitting Ciao ends the access point.
+Its temporary firewall rule applies only to Ciao on that local address/subnet.
+Install using Ciao Setup, or keep the two direct_connection helper files beside
+the portable executable. This is experimental: hotspot start/stop has passed
+on the development PC; iPhone discovery/mirroring still needs a physical test.
+
 **Requirements:** Windows 11 x64, a Direct3D 11 graphics device and an iPhone
 with Screen Mirroring. Normal mirroring needs no companion iPhone app, Bonjour
 installation, Apple Devices or developer tools. Guest Wi-Fi and networks that
@@ -77,8 +93,8 @@ iPhone Mirroring feature. Locking/restarting the phone can end the session.
 | --- | --- |
 | Tap or drag | Click or click and drag in the mirrored picture |
 | Scroll | Mouse wheel |
-| Home | Swipe up from the very bottom, **F6**, middle click, or tray **iPhone Home** |
-| Recent Apps | Swipe up from the bottom and pause before releasing, **F7**, or tray **Recent Apps** |
+| Home | Swipe up from the very bottom, or middle click |
+| Recent Apps | Swipe up from the bottom and pause before releasing |
 | Type | Click a phone text field, then type |
 | Toggle PC control | **F8** |
 | Full screen | **F11** |

@@ -184,9 +184,16 @@ Reference instructions
 
 HOME AND RECENT APPS
 In Control mode drag up from the very bottom edge for Home; pause before
-releasing to open Recent Apps. F6 opens Home, F7 opens Recent Apps, and the
-tray offers the same commands. Middle click also opens Home. Hold Ctrl+Alt
+releasing to open Recent Apps. Middle click also opens Home. Hold Ctrl+Alt
 if you want to resize/move the Windows window instead of sending phone input.
+
+WITHOUT A ROUTER (EXPERIMENTAL)
+The tray's Connect without a router option creates local Wi-Fi on the PC.
+Allow the Windows prompt, choose Start local Wi-Fi, and join that network
+from the iPhone using the displayed password. No internet uplink is needed.
+Then start Screen Mirroring as usual. For PC control, the same trusted USB
+setup and Developer Mode requirements still apply. A local hotspot does not
+replace pairing. Close the connection window to turn the hotspot off.
 
 LICENCES
 The app code is GPL-3.0-or-later. Original Ciao artwork and this rewritten

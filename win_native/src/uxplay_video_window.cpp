@@ -576,14 +576,6 @@ namespace uxplay
     // one a phone has no use for) and the window does nothing with it.
     bool video_window::state::control_key(bool pressed, WPARAM key, LPARAM details)
     {
-        if(key==VK_F6 || key==VK_F7) {
-            if(pressed && !(details&(1<<30)) && !detached) {
-                release_remote_input();
-                if(key==VK_F6 && callbacks.on_home_button)callbacks.on_home_button();
-                if(key==VK_F7 && callbacks.on_recent_apps)callbacks.on_recent_apps();
-            }
-            return true;
-        }
         auto const scan_code = static_cast<unsigned>((details >> 16) & 0xFF);
         bool const extended = (details & (1 << 24)) != 0;
         std::optional<std::uint8_t> usage = keyboard_usage(scan_code, extended);
@@ -1175,8 +1167,7 @@ namespace uxplay
         AppendMenuW(modes,MF_STRING,302,L"Control from PC\tF8");
         CheckMenuRadioItem(modes,300,302,300+static_cast<UINT>(view_mode.load()),MF_BYCOMMAND);
         AppendMenuW(menu,MF_POPUP,reinterpret_cast<UINT_PTR>(modes),L"Mode");
-        AppendMenuW(menu,MF_STRING|(controlling()?0U:MF_GRAYED),320,L"iPhone Home\tF6");
-        AppendMenuW(menu,MF_STRING|(controlling()?0U:MF_GRAYED),321,L"Recent Apps\tF7");
+        AppendMenuW(menu,MF_STRING,306,L"Connect without a router...");
         AppendMenuW(menu,MF_STRING,303,L"Set up Wi-Fi control…");
         AppendMenuW(menu,MF_STRING,304,L"Wi-Fi control guide");
         AppendMenuW(menu,MF_STRING|(prefer_sdr.load()?MF_CHECKED:0U),305,L"Prefer SDR video (compatibility)");
@@ -1209,8 +1200,7 @@ namespace uxplay
                                                         cursor.x, cursor.y, window, nullptr));
         DestroyMenu(menu); PostMessageW(window, WM_NULL, 0, 0);
         switch (chosen) {
-        case 320:release_remote_input();if(controlling() && callbacks.on_home_button)callbacks.on_home_button();break;
-        case 321:release_remote_input();if(controlling() && callbacks.on_recent_apps)callbacks.on_recent_apps();break;
+        case 306:tray(tray_command::direct_connection);break;
         case 300:tray(tray_command::view_mirror);break;
         case 301:tray(tray_command::view_airplay);break;
         case 302:tray(tray_command::view_control);break;

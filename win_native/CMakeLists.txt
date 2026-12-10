@@ -238,9 +238,17 @@ target_link_libraries( uxplay_native PUBLIC
   imm32 shcore windowscodecs version shell32 )
 
 # ---- tests (not part of the shipped program) -------------------------------
+# Also keep development builds beside the same helper files as installed builds.
+configure_file( ${CMAKE_SOURCE_DIR}/ciao/direct_connection.ps1 ${CMAKE_BINARY_DIR}/direct_connection.ps1 COPYONLY )
+configure_file( ${CMAKE_SOURCE_DIR}/ciao/direct_connection.cs ${CMAKE_BINARY_DIR}/direct_connection.cs COPYONLY )
 option( UXPLAY_NATIVE_TESTS "Build the native engine tests" ON )
 if ( UXPLAY_NATIVE_TESTS )
   enable_testing()
+  add_executable( mdns_network_tests tests/mdns_network_tests.c )
+  target_compile_definitions( mdns_network_tests PRIVATE _WIN32_WINNT=0x0A00 WINVER=0x0A00 )
+  target_compile_options( mdns_network_tests PRIVATE -Wall -Wextra -Wno-unused-parameter -Wno-sign-compare -Werror )
+  target_link_libraries( mdns_network_tests PRIVATE pthread ws2_32 iphlpapi )
+  add_test( NAME mdns_network_tests COMMAND mdns_network_tests )
   # CXX_EXTENSIONS OFF as in the libraries whose modules the tests import: one
   # flavour of every module interface (and of the std module) serves them all.
   add_executable( engine_smoke_test tests/engine_smoke_test.cpp )
