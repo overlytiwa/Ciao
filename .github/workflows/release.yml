@@ -11,6 +11,8 @@ jobs:
   build:
     runs-on: windows-2022
     timeout-minutes: 90
+    outputs:
+      version: ${{ steps.package.outputs.version }}
     steps:
       - uses: actions/checkout@v6
       - uses: msys2/setup-msys2@v2
@@ -63,6 +65,7 @@ jobs:
             "thumbprint=$($certificate.Thumbprint)" >> $env:GITHUB_OUTPUT
           } finally { if(Test-Path $certificateFile){Remove-Item -LiteralPath $certificateFile -Force} }
       - name: Build, test and package
+        id: package
         shell: pwsh
         env:
           CIAO_MSYS: ${{ steps.msys.outputs.msys2-location }}
@@ -71,6 +74,7 @@ jobs:
         run: |
           $versionText=Get-Content win_native/include/uxplay_version.h -Raw
           $version=[regex]::Match($versionText,'UXPLAY_VERSION_TEXT "([^"]+)"').Groups[1].Value
+          "version=$version" >> $env:GITHUB_OUTPUT
           if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") { throw 'Tag does not match application version.' }
           $buildOptions=@{MsysRoot=$env:CIAO_MSYS;WorkDir=(Join-Path $PWD 'ci-work')}
           if($env:CIAO_CACHE_HIT -eq 'true'){$buildOptions.SkipDependencies=$true}
@@ -97,7 +101,7 @@ jobs:
           path: ci-work/build/**/Testing/Temporary/*.log
           if-no-files-found: ignore
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -111,5 +115,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --generate-notes --title "Ciao ${GITHUB_REF_NAME#v}"
+          tag="v${RELEASE_VERSION}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists; keeping its published files."
+            exit 0
+          fi
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            gh release create "$tag" dist/* --verify-tag --generate-notes --title "Ciao $RELEASE_VERSION"
+          else
+            gh release create "$tag" dist/* --target "$GITHUB_SHA" --generate-notes --title "Ciao $RELEASE_VERSION"
+          fi

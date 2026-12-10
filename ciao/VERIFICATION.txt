@@ -1,4 +1,4 @@
-Ciao direct connection development checks - 10 December 2026
+Ciao 1.4.2 development verification - 10 December 2026
 
 Removed the F6/F7 navigation handlers and Home/Recent Apps tray commands.
 The bottom-edge swipe and middle-click Home behavior remain available.
@@ -21,10 +21,11 @@ Checks completed on the Windows development PC:
   - Existing source-package boundary regression passed.
 
 Not yet confirmed: iPhone discovery, mirroring or PC control on the direct
-network, and the elevated helper's firewall/UI lifecycle. Full native build
-and CTest are unavailable on this fresh Windows installation because MSYS2
-CLANG64, its media dependencies and Inno Setup are absent. The native test
-matrix covers direct/offline/router/USB adapter selection when built.
+network, and the elevated helper's firewall/UI lifecycle.
+The application changes passed the Windows GitHub Actions build for PR #1:
+all six native CTest suites, helper checks, source-package test and installer
+compilation succeeded. The native test matrix covers direct/offline/router/USB
+adapter selection. The versioned release is built again after merging to main.
 
 Historical verification
 ------------------------------------------------------------
