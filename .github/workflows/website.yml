@@ -1,0 +1,25 @@
+name: Website checks
+on:
+  pull_request:
+    paths:
+      - 'website/**'
+      - 'vercel.json'
+      - '.github/workflows/website.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'vercel.json'
+      - '.github/workflows/website.yml'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: node --test website/tests/releases.test.mjs

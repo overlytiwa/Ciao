@@ -57,6 +57,9 @@ video app** on the iPhone. Ciao supports compatible, unprotected media.
 Protected streaming titles, including FairPlay-protected Apple TV movies,
 are outside this receiver's supported content.
 
+YouTube AirPlay video and sound have been confirmed working on an iPhone
+with Ciao 1.4.5.
+
 If a compatible video has a format or color problem, enable **Prefer SDR
 video (compatibility)** and stop/reconnect AirPlay. Ciao also converts tagged
 HDR10/PQ and HLG video to SDR automatically. See the [HDR guide](ciao/HDR-TEST.txt).
@@ -132,6 +135,14 @@ licensed protected-video support. Use a supported receiver for that content.
 
 Current downloads are unsigned. **Tiwa** is the publisher in app/installer
 metadata; a publicly trusted digital signature will require a signing certificate.
+
+## Website
+
+The download website is in [website/](website/README.md). Import this repository
+into Vercel with the repository root as Root Directory and **Other** as the
+framework. `vercel.json` serves the static website. Versions and download links
+come from the latest stable GitHub release automatically, without redeploying.
+The site includes a code signing policy with SignPath approval marked as pending.
 
 ## Licences and credits
 

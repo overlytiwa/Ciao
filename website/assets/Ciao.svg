@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Ciao pizza in an open cardboard box</title>
+  <desc>Original hand-authored polygon artwork. Tall brown box, golden interior and an outward-folded front flap. Transparent canvas.</desc>
+  <polygon fill="#D48A35" points="48,99 19,57 94,17 130,53"/>
+  <polygon fill="#F6B755" points="23,57 94,21 126,53 49,95"/>
+  <polygon fill="#ECA247" points="130,53 165,20 239,61 211,99"/>
+  <polygon fill="#FFCC6C" points="134,53 165,24 234,62 209,94"/>
+  <polygon fill="#98531F" points="48,99 124,142 124,235 48,187"/>
+  <polygon fill="#B86C2A" points="124,142 211,99 211,187 124,235"/>
+  <polygon fill="#EFB954" points="48,99 130,53 130,119 124,142"/>
+  <polygon fill="#D79836" points="130,53 211,99 124,142 130,119"/>
+  <polygon fill="#F8C96A" points="80,116 130,87 183,115 124,142"/>
+  <polygon fill="#B86B27" points="81,105 134,75 169,122 161,127"/>
+  <polygon fill="#FFD36E" points="85,101 134,77 164,122"/>
+  <polygon fill="#E6A447" points="77,99 129,69 139,75 86,107"/>
+  <polygon fill="#F8BE68" points="80,97 130,71 135,75 85,102"/>
+  <polygon fill="#B83F25" points="102,96 108,92 114,95 115,101 109,105 103,102"/>
+  <polygon fill="#D95A33" points="104,96 109,94 113,97 112,101 107,102"/>
+  <polygon fill="#B83F25" points="132,96 137,93 142,97 142,102 136,105 132,102"/>
+  <polygon fill="#C9462B" points="143,113 148,110 152,114 150,119 145,119"/>
+  <polygon fill="#74833E" points="119,106 125,102 126,109"/>
+  <polygon fill="#FFC15C" points="48,99 124,142 96,192 18,150"/>
+  <polygon fill="#E49535" points="18,150 96,192 96,197 18,155"/>
+  <polygon fill="#E9A044" points="124,142 211,99 238,124 158,170"/>
+  <polygon fill="#FBC16B" points="128,143 211,103 232,124 158,165"/>
+  <polygon fill="#D78A37" points="124,148 128,150 128,228 124,230"/>
+  <polygon fill="#C08039" points="54,168 58,170 58,183 54,181"/>
+</svg>
