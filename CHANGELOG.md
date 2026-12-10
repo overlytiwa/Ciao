@@ -1,6 +1,8 @@
 # Ciao changelog
 
-## 1.4.5 candidate - pending phone validation
+## 1.4.5 - 2026-12-10
+
+Candidate only; pending phone validation before merging or release.
 
 - Accept YouTube HLS segment URLs without filename extensions while retaining the network protocol whitelist and TLS verification.
 - Add real CPU decoding checks for conventional and extensionless HLS, with a baseline reproduction of the old rejection.
