@@ -49,6 +49,13 @@ jobs:
             choco install innosetup --yes --no-progress
             if ($LASTEXITCODE) { throw 'Inno Setup installation failed.' }
           }
+      - name: Prepare media test encoder
+        shell: pwsh
+        run: |
+          if (!(Get-Command ffmpeg.exe -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --yes --no-progress
+            if ($LASTEXITCODE) { throw 'Media test encoder installation failed.' }
+          }
       - name: Optional signing certificate
         id: signing
         if: github.event_name != 'pull_request'
@@ -93,6 +100,13 @@ jobs:
           name: Ciao-Windows-x64
           path: dist/*
           if-no-files-found: error
+      - name: HLS diagnostic probe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: HLS-diagnostics
+          path: ci-work/build/win_native/hls_stream_probe.exe
+          if-no-files-found: ignore
       - name: Test logs
         if: always()
         uses: actions/upload-artifact@v4

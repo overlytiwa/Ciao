@@ -1,5 +1,11 @@
 # Ciao changelog
 
+## 1.4.5 - 2026-12-10
+
+- Accept YouTube HLS segment URLs without filename extensions while retaining the network protocol whitelist and TLS verification.
+- Add real CPU decoding checks for conventional and extensionless HLS, with a baseline reproduction of the old rejection.
+- Include a build-only HLS diagnostic probe using the same FFmpeg libraries and input options as Ciao.
+
 ## 1.4.4 - 2026-12-10
 
 - Keep video sessions loading while YouTube playlists are being transferred, instead of reporting playback finished before a player exists.

@@ -6,6 +6,7 @@ extern "C" {
 #include <libavcodec/bsf.h>
 #include <libavutil/opt.h>
 #include <libswresample/swresample.h>
+#include "airplay_media_options.h"
 }
 export module uxplay_media_player;
 import std;
@@ -46,12 +47,7 @@ class media_player {
             r.input=avformat_alloc_context();if(!r.input)throw std::bad_alloc{};
             r.input->interrupt_callback={[](void *opaque)->int{auto *self=static_cast<media_player*>(opaque);return self->stopping.load() || clock::now_ns()>self->network_deadline.load()?1:0;},this};
             AVDictionary *options=nullptr;
-            av_dict_set(&options,"rw_timeout","10000000",0);
-            av_dict_set(&options,"tls_verify","1",0);
-            av_dict_set(&options,"analyzeduration","1000000",0);
-            av_dict_set(&options,"probesize","1048576",0);
-            av_dict_set(&options,"protocol_whitelist","http,https,tcp,tls,crypto,data",0);
-            av_dict_set(&options,"allowed_extensions","ALL",0);
+            ciao_airplay_media_options(&options);
             network_deadline.store(clock::now_ns()+45*clock::ns_per_second);
             int opened=avformat_open_input(&r.input,location.c_str(),nullptr,&options);av_dict_free(&options);require(opened,"Open AirPlay media");
             network_deadline.store(clock::now_ns()+30*clock::ns_per_second);
@@ -71,7 +67,7 @@ class media_player {
             int ai=av_find_best_stream(r.input,AVMEDIA_TYPE_AUDIO,-1,vi,nullptr,0);
             for(unsigned int i=0;i<r.input->nb_streams;++i)
                 if(static_cast<int>(i)!=vi && static_cast<int>(i)!=ai)r.input->streams[i]->discard=AVDISCARD_ALL;
-            if(vi<0 && ai<0)throw std::runtime_error("No supported media streams");
+            if(vi<0 && ai<0)throw std::runtime_error(std::format("No supported media streams (streams={}, video={}, audio={})",r.input->nb_streams,vi,ai));
             video_codec codec=video_codec::h264;
             if(vi>=0) {
                 auto *parameters=r.input->streams[vi]->codecpar;
