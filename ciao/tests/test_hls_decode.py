@@ -50,8 +50,11 @@ def main():
         server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Fixture)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            def run(path, picky):
-                return subprocess.run([probe, f'http://127.0.0.1:{server.server_port}/{path}', picky],
+            def run(path, picky=None):
+                command = [probe, f'http://127.0.0.1:{server.server_port}/{path}']
+                if picky is not None:
+                    command.append(picky)
+                return subprocess.run(command,
                                       capture_output=True, text=True, timeout=30)
 
             normal = run('normal.m3u8', '1')
@@ -61,7 +64,7 @@ def main():
             assert old.returncode != 0, 'Previous extension policy did not reproduce rejection'
             assert 'streams=0' in old.stdout or 'FAIL open input' in old.stdout, old.stdout + old.stderr
             print('PASS reproduced previous rejection of extensionless YouTube-style segments')
-            fixed = run('youtube.m3u8', '0')
+            fixed = run('youtube.m3u8')
             assert fixed.returncode == 0, fixed.stdout + fixed.stderr
             assert 'DECODE video_frames=' in fixed.stdout, fixed.stdout
             print('PASS production HLS options decoded extensionless video and audio frames')
