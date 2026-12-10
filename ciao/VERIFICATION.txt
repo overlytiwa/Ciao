@@ -1,3 +1,21 @@
+Ciao 1.4.4 video loading-state verification - 10 December 2026
+
+Phone validation of 1.4.3 still showed no video. Its log now reaches POST
+/play and the reverse-channel upgrade, then disconnects before media starts.
+The native backend returned ended=true when no player existed yet. During
+FCUP playlist transfer, playback-info interpreted that as end-of-stream and
+closed the connection. An absent player now reports not-ready, not-ended;
+an existing player's actual EOS/error continues to report its ended state.
+
+The protocol probe now links the production native backend and obtains its
+pre-player playback state. It polls playback-info repeatedly before returning
+any FCUP playlist and between master/media responses, then checks that the
+handoff still reaches its stub player callback. No GPU or internet is needed.
+This covers the missing production state, not real YouTube media decoding.
+Phone playback with the new installer still requires physical validation.
+
+Historical verification
+------------------------------------------------------------
 Ciao 1.4.3 AirPlay video verification - 10 December 2026
 
 An iPhone reproduction showed an active RAOP audio connection followed by

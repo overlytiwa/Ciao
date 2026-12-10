@@ -83,9 +83,22 @@ def exercise(port):
         kind = {**headers, 'Content-Type': 'application/x-apple-binary-plist'}
         control.send('POST', '/play', plistlib.dumps(payload, fmt=plistlib.FMT_BINARY), kind)
         assert control.receive()[0] == 'HTTP/1.1 200 OK'
+        def assert_loading():
+            control.send('GET', '/playback-info', headers=headers)
+            first, _, data = control.receive()
+            assert first == 'HTTP/1.1 200 OK' and data, 'Playback query ended the loading session'
+            pending = plistlib.loads(data)
+            assert not pending['readyToPlay'] and pending['duration'] >= 0, pending
+        # The iPhone can poll before returning any playlist. This must use
+        # the production backend's loading state and keep the session open.
+        for _ in range(3):
+            assert_loading()
+            time.sleep(.05)
+        print('PASS production backend remains loading before player creation')
         master = f'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=640x360,CODECS="avc1.64001f,mp4a.40.2"\n{source}/media.m3u8\n'
         media = '#EXTM3U\n#EXT-X-TARGETDURATION:10\n#EXT-X-MEDIA-SEQUENCE:0\n#EXTINF:10,\nhttps://example.test/one.ts\n#EXTINF:10,\nhttps://example.test/two.ts\n#EXT-X-ENDLIST\n'
         for name, manifest in [('master', master), ('media', media)]:
+            assert_loading()
             first, _, data = reverse.receive()
             assert first == 'POST /event HTTP/1.1', first
             event = plistlib.loads(data)['request']

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "raop.h"
+#include "native_media.h"
 
 typedef struct {
     volatile LONG stopped;
@@ -33,6 +34,18 @@ static void stop(void *cls) {
 static void info(void *cls, playback_info_t *result) {
     test_state *state = cls;
     memset(result, 0, sizeof(*result));
+    if (!state->played) {
+        /* Exercise the shipped backend's actual pre-player state, rather
+           than assuming that the receiver is ready before FCUP finishes. */
+        native_media_playback pending;
+        native_media_url_info(&pending);
+        result->duration = pending.ended ? -1 : pending.duration;
+        result->position = pending.position;
+        result->rate = pending.rate;
+        result->ready_to_play = pending.ready;
+        result->playback_buffer_empty = !pending.ready;
+        return;
+    }
     result->ready_to_play = state->played != 0;
     result->duration = 20;
     result->position = state->position;

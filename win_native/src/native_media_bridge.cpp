@@ -378,6 +378,8 @@ extern "C" bool native_media_url_active(void){return url_active.load();}
 extern "C" void native_media_seek_url(float seconds){std::scoped_lock lock{player_mutex};if(player)player->seek(seconds);}
 extern "C" void native_media_rate_url(float rate){std::scoped_lock lock{player_mutex};if(player)player->set_rate(rate);}
 extern "C" void native_media_url_info(native_media_playback *info){
-    std::scoped_lock lock{player_mutex};*info={};info->ended=true;
+    /* The phone polls while FCUP playlists are arriving, before a player
+       exists. Only an existing player's EOS means playback has finished. */
+    std::scoped_lock lock{player_mutex};*info={};
     if(player){auto state=player->playback();*info={state.duration,state.position,state.rate,state.ready,state.ended};}
 }
