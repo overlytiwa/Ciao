@@ -1,3 +1,27 @@
+Ciao 1.4.3 AirPlay video verification - 10 December 2026
+
+An iPhone reproduction showed an active RAOP audio connection followed by
+RTSP POST /pair-setup without CSeq on a separate socket. Ciao discarded that
+request without responding, so the video handoff stalled before POST /play.
+The auxiliary pairing connection now reaches the existing pairing handlers
+and coexists with RAOP. HTTP/1.0 video control is also accepted.
+
+The imported HLS handlers used a reverse-HTTP event channel, but its replies
+were still fed to a request-only parser. A bounded PTTH reply consumer now
+handles partial and coalesced acknowledgements without closing that channel.
+Protected-video setup logs its unsupported capability without reading past
+a short request body. No FairPlay Streaming video capability is added.
+
+New build checks replay the real protocol core without discovery, a GPU,
+external URLs or phone data: active RAOP plus CSeq-less pairing, first verify
+step, HTTP discovery, reverse upgrade, FCUP master/media exchange, playlist
+rewriting and a player callback. Separate event-framing checks cover partial
+headers/bodies, multiple replies, invalid lengths and the buffer limit.
+These run with the existing native suites and source-package checks.
+Actual YouTube playback with the updated installer requires phone validation.
+
+Historical verification
+------------------------------------------------------------
 Ciao 1.4.2 development verification - 10 December 2026
 
 Removed the F6/F7 navigation handlers and Home/Recent Apps tray commands.

@@ -1,5 +1,13 @@
 # Ciao changelog
 
+## 1.4.3 - 2026-12-10
+
+- Fix the iPhone video pairing connection being silently dropped when RTSP requests omit CSeq.
+- Keep YouTube's reverse HTTP channel open when the phone acknowledges playlist requests.
+- Accept HTTP/1.0 video requests and bound fragmented or coalesced event replies.
+- Add isolated iOS pairing and YouTube playlist handoff regression tests to every Windows build.
+- Safely reject short protected-video setup requests; FairPlay Streaming video remains unsupported.
+
 ## 1.4.2 - 2026-12-10
 
 - Remove the F6/F7 Home and Recent Apps shortcuts and tray commands.

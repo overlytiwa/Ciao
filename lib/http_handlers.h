@@ -231,12 +231,9 @@ static void
 http_handler_fpsetup2(raop_conn_t *conn, http_request_t *request, http_response_t *response,
                       char **response_data, int *response_datalen) {
     raop_t *raop = conn->raop;
-    logger_log(raop->logger, LOGGER_WARNING, "client HTTP request POST fp-setup2 is unhandled");
+    logger_log(raop->logger, LOGGER_WARNING,
+               "Protected video requested: FairPlay Streaming video is not supported");
     http_response_add_header(response, "Content-Type", "application/x-apple-binary-plist");
-    int req_datalen = 0;
-    const unsigned char *req_data = (unsigned char *) http_request_get_data(request, &req_datalen);
-    logger_log(raop->logger, LOGGER_ERR, "only FairPlay version 0x03 is implemented, version is 0x%2.2x",
-               req_data[4]);
     http_response_init(response, "HTTP/1.1", 421, "Misdirected Request");
 }
 

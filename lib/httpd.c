@@ -620,7 +620,14 @@ httpd_thread(void *arg)
                 connection->last_active = time(NULL);
                 recv_datalen = ret;
             }
-            /* Parse HTTP request from data read from connection */	    
+            if (connection->type == CONNECTION_TYPE_EVENT) {
+                if (http_request_add_event_data(connection->request, buffer, (size_t) recv_datalen) < 0) {
+                    logger_log(httpd->logger, LOGGER_WARNING, "Invalid or oversized AirPlay reverse-HTTP reply");
+                    httpd_remove_connection(httpd, connection, 0);
+                }
+                continue;
+            }
+            /* Parse HTTP request from data read from connection */
             ret = http_request_add_data(connection->request, buffer, (size_t) recv_datalen);
             if (http_request_has_error(connection->request)) {
                 char *data = utils_data_to_text((const char *) buffer, recv_datalen);
