@@ -1,3 +1,25 @@
+Ciao 1.4.5 candidate verification - pending phone confirmation
+
+Do not merge this candidate until the user confirms functional video playback
+on the phone. Passing automated checks alone does not satisfy that condition.
+
+The 1.4.4 phone attempt now delivers playlists to the native player, which
+reports no supported media streams. Locally inspected media playlists have
+valid MPEG-TS segment bytes and extensionless /govp/.../gosq/... URL paths.
+The pinned FFmpeg HLS demuxer rejects such paths under extension_picky=1,
+including during playlist parsing. allowed_extensions=ALL does not disable
+that separate segment-format check. The candidate disables extension matching
+for the HLS input and retains its HTTP/HTTPS protocol whitelist and TLS checks.
+
+A new CPU-only probe uses the production input options and pinned FFmpeg
+libraries. Its synthetic test must decode video/audio from ordinary .ts URLs,
+reproduce failure with the old extension policy on extensionless URLs, then
+decode real video/audio frames with the candidate options. The diagnostic
+probe can also be run privately against a real receiver's local playlists.
+No private phone playlists, signed URLs or media are committed or uploaded.
+
+Historical verification
+------------------------------------------------------------
 Ciao 1.4.4 video loading-state verification - 10 December 2026
 
 Phone validation of 1.4.3 still showed no video. Its log now reaches POST
