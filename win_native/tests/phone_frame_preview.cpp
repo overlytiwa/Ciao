@@ -196,9 +196,9 @@ int main(int argc,char **argv) {
             check(presses.load()==1 && moves.load()>=1 && lifts.load()==1 && press_y.load()>0.99,"Bottom-edge drag did not reach phone input callbacks");
             SendMessageW(handle,WM_KEYDOWN,VK_F6,0);SendMessageW(handle,WM_KEYUP,VK_F6,0);
             SendMessageW(handle,WM_KEYDOWN,VK_F7,0);SendMessageW(handle,WM_KEYUP,VK_F7,0);
-            check(homes.load()==1 && recents.load()==1,"Home/recent-app shortcuts did not reach navigation callbacks");
+            check(homes.load()==0 && recents.load()==0,"Removed F6/F7 shortcuts still triggered phone navigation");
             (*window)->set_remote_control(false,false);
-            std::println("PASS Control bottom-edge swipe, release, Home and Recent Apps shortcuts");
+            std::println("PASS Control bottom-edge swipe, release, and no F6/F7 navigation");
         }
         int duration=argc>4?std::stoi(argv[4]):1;
         for(int i=0;i<duration*10 && !done.load();++i)std::this_thread::sleep_for(std::chrono::milliseconds(100));

@@ -1,3 +1,33 @@
+Ciao direct connection development checks - 10 December 2026
+
+Removed the F6/F7 navigation handlers and Home/Recent Apps tray commands.
+The bottom-edge swipe and middle-click Home behavior remain available.
+
+Added a Wi-Fi Direct legacy access-point helper with a generated SSID and
+Windows-generated password, a bounded start wait, connection acceptance,
+and scoped firewall setup/cleanup. It stops when its window or Ciao closes.
+Discovery now accepts the Wi-Fi Direct virtual adapter without requiring an
+internet gateway; unrelated virtual adapters remain excluded. An ordinary
+offline LAN is also eligible when no gateway-backed LAN is available.
+
+Checks completed on the Windows development PC:
+  - GitHub API shallow checkout: all 248 blobs and the original commit/tree
+    verified by Git SHA-1; git fsck passed.
+  - PowerShell/C# helper compiles with Windows components only. WinRT
+    activation, event registration, subnet calculation and construction of an
+    uninstalled firewall rule passed. The probe changes no firewall rules.
+  - Physical access-point start produced a new usable IPv4 address; Stop
+    completed. No phone credentials were written to logs or disk.
+  - Existing source-package boundary regression passed.
+
+Not yet confirmed: iPhone discovery, mirroring or PC control on the direct
+network, and the elevated helper's firewall/UI lifecycle. Full native build
+and CTest are unavailable on this fresh Windows installation because MSYS2
+CLANG64, its media dependencies and Inno Setup are absent. The native test
+matrix covers direct/offline/router/USB adapter selection when built.
+
+Historical verification
+------------------------------------------------------------
 Ciao 1.4.1 packaging verification - 7 December 2026
 
 The first GitHub build/test/installer run succeeded, but artifact inspection

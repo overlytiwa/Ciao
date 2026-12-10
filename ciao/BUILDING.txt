@@ -9,11 +9,18 @@ Requirements on the build computer:
   MSYS2 CLANG64, Clang/libc++ 23.1.6, CMake 4.5.1, Ninja 1.13.2
   Inno Setup 6
   PowerShell 7
+  Built-in Windows PowerShell 5.1 / .NET Framework (direct connection helper)
 
-In the MSYS2 CLANG64 terminal install the build packages:
+For a first local build, double-click Build-Ciao.cmd in the source folder.
+It updates MSYS2, installs the CLANG64 packages and runs Build.ps1. The build
+log is work\Build-Ciao.log; the resulting installer is dist\CiaoSetup.exe.
+This launcher uses built-in Windows PowerShell, so PowerShell 7 is optional
+for this route. Run it from your normal Windows session.
+
+Or in the MSYS2 CLANG64 terminal install the build packages:
   pacman -S --needed mingw-w64-clang-x86_64-toolchain \
     mingw-w64-clang-x86_64-cmake mingw-w64-clang-x86_64-ninja \
-    mingw-w64-clang-x86_64-pkgconf mingw-w64-clang-x86_64-libtool \
+    mingw-w64-clang-x86_64-python mingw-w64-clang-x86_64-pkgconf mingw-w64-clang-x86_64-libtool \
     base-devel nasm git autoconf automake-wrapper libtool
 
 From the extracted Ciao source folder, in PowerShell:
@@ -44,11 +51,21 @@ the multi-size ICO, run ciao/assets/export_icon.py with Python and Pillow.
 The ICO is already in source; an ordinary app rebuild needs no drawing tools.
 
 Testing:
+  powershell -NoProfile -ExecutionPolicy Bypass -File ciao\direct_connection.ps1 -Probe
   ctest --test-dir work\build\win_native --output-on-failure
   python ciao\tests\test_airplay_media.py --work-dir work
   work\build\win_native\engine_smoke_test.exe <Annex-B H.264 or HEVC with AUD> h264 30 auto quiet en
   Ciao.exe --refresh       (exercise socket/advertisement recovery)
   Ciao.exe --disconnect    (exercise session teardown)
+
+The direct connection probe compiles the bundled C# helper in memory and checks
+WinRT activation/event registration plus subnet calculation without changing
+Wi-Fi. For a bounded physical access-point start/stop check, use -Smoke instead.
+Build.ps1 uses -ValidateOnly, which validates compilation, subnet calculation
+and construction of an uninstalled firewall rule without requiring Wi-Fi hardware.
+It does not enable a firewall rule or test an iPhone. The installer/development
+builds keep direct_connection.ps1 and .cs beside Ciao.exe. Native CTest also
+checks mDNS adapter selection against router/offline/hotspot/USB fixtures.
 
 The optional AirPlay integration test needs Python 3 and an ffmpeg CLI
 on the build computer only. It generates its own 20-second H.264/AAC HLS

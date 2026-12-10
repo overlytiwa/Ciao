@@ -38,6 +38,8 @@ SignedUninstaller=yes
 
 [Files]
 Source: "{#StageDir}\Ciao.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\direct_connection.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\direct_connection.cs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\Ciao.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\README.txt"; DestDir: "{app}"; Flags: ignoreversion

@@ -13,7 +13,17 @@ THE TRAY MENU
 Right-click the pizza-box icon beside the Windows clock. It may be inside
 the ^ overflow. Right-clicking the mirrored picture opens the same menu.
 Mode offers Mirror, AirPlay video and Control from PC. Other items include
-Home, Recent Apps, resolution, phone frame, sign-in startup and Open log.
+Connect without a router, resolution, phone frame, sign-in startup and Open log.
+
+WITHOUT A ROUTER (EXPERIMENTAL)
+Choose Connect without a router, allow the Windows prompt, then Start local
+Wi-Fi. On the iPhone, join the network shown in the connection window using
+its password, then open Control Center > Screen Mirroring > Ciao. Stay on
+this Wi-Fi when iOS reports no internet. Keep the connection window open.
+Stop, closing that window, or quitting Ciao ends the network. The PC needs
+a Wi-Fi Direct capable adapter with Wi-Fi on. Turn Windows Mobile hotspot
+off first. No router or internet connection is needed. Setup includes the
+helper; portable users must keep direct_connection.ps1 and .cs beside Ciao.exe.
 
 AIRPLAY VIDEO
 Choose AirPlay video in Ciao, then the AirPlay button inside the phone's
@@ -30,9 +40,9 @@ live and select Control from PC. PC control: Ready appears in the tray.
 Preparation downloads run only when developer support is missing.
 
 Click to tap; drag to swipe; the mouse wheel scrolls. Click a phone text
-field and type. For Home, swipe from the very bottom or use F6 / middle
-click / iPhone Home in the menu. For Recent Apps, swipe up and pause before
-release or use F7 / Recent Apps. F8 toggles control; F11 toggles full screen.
+field and type. For Home, swipe from the very bottom or use middle click.
+For Recent Apps, swipe up and pause before releasing.
+F8 toggles control; F11 toggles full screen.
 Shortcuts require focus in Ciao's window. Hold Ctrl+Alt to move or resize
 the window while control is active; otherwise its edges send phone input.
 

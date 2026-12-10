@@ -48,6 +48,33 @@ namespace {
     std::mutex mapping_mutex;
     std::optional<std::int64_t> remote_offset;
     std::vector<std::string> early_warnings;
+    void show_direct_connection(HWND parent) {
+        std::wstring executable(32768,L'\0');
+        DWORD length=GetModuleFileNameW(nullptr,executable.data(),static_cast<DWORD>(executable.size()));
+        if(!length || length>=executable.size())return;
+        executable.resize(length);
+        auto folder=std::filesystem::path(executable).parent_path();
+        auto helper=folder/L"direct_connection.ps1";
+        std::error_code error;
+        if(!std::filesystem::is_regular_file(helper,error) ||
+           !std::filesystem::is_regular_file(folder/L"direct_connection.cs",error)) {
+            MessageBoxW(parent,L"Install this version using Ciao Setup to include the direct connection helper.",
+                L"Ciao direct connection",MB_OK|MB_ICONINFORMATION);return;
+        }
+        std::wstring system(32768,L'\0');
+        length=GetSystemDirectoryW(system.data(),static_cast<UINT>(system.size()));
+        if(!length || length>=system.size())return;
+        system.resize(length);
+        auto powershell=std::filesystem::path(system)/L"WindowsPowerShell\\v1.0\\powershell.exe";
+        // The installer places the helper beside Ciao. Elevation is limited
+        // to its local access point and a rule scoped to that subnet/program.
+        std::wstring arguments=L"-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy Bypass -File \""+
+            helper.wstring()+L"\" -ParentProcessId "+std::to_wstring(GetCurrentProcessId());
+        auto result=ShellExecuteW(parent,L"runas",powershell.c_str(),arguments.c_str(),folder.c_str(),SW_HIDE);
+        if(reinterpret_cast<INT_PTR>(result)<=32)
+            MessageBoxW(parent,L"The direct connection helper could not open. Allow the Windows prompt to start local Wi-Fi.",
+                L"Ciao direct connection",MB_OK|MB_ICONINFORMATION);
+    }
     void emit(native_media_event event) {
         if (event_callback) event_callback(event,event_data);
     }
@@ -153,6 +180,8 @@ extern "C" int native_media_start(native_media_settings const *settings) {
         }
         case uxplay::tray_command::wireless_guide:
             show_wireless_guide(static_cast<HWND>(engine->window_handle()));break;
+        case uxplay::tray_command::direct_connection:
+            show_direct_connection(static_cast<HWND>(engine->window_handle()));break;
         case uxplay::tray_command::pair_wireless: {
             if(wifi_setup_busy.load())break;
             if(MessageBoxW(static_cast<HWND>(engine->window_handle()),

@@ -374,12 +374,11 @@ static int mdns_is_link_local(uint32_t addr)
 }
 
 /*
- * Picks the IPv4 address to advertise.  The iPhone USB link wins whenever it
- * is up, so AirPlay rides the cable (USB first, Wi-Fi second); otherwise the
- * internet-facing LAN adapter that Windows itself prefers (lowest interface
- * metric).  Only real LAN links (Ethernet, Wi-Fi) carry mDNS to the phone:
- * loopback, Hyper-V/WSL switches, VM adapters and tunnels (Tailscale, VPN)
- * are skipped.  With allow_usb_link == 0 ("Wi-Fi only") the USB link is never
+ * Picks the IPv4 address to advertise. A Wi-Fi Direct access point comes
+ * first so a phone can discover Ciao without a router or an internet uplink.
+ * Next come the allowed USB link, a LAN with a gateway, and an offline LAN.
+ * Hyper-V/WSL, unrelated virtual adapters and tunnels remain excluded.
+ * With allow_usb_link == 0 ("Wi-Fi only") the USB link is never
  * chosen, so the cable can stay plugged in for charging.  A 172.20.10.x
  * address on a Wi-Fi adapter is a PC joined to the hotspot over Wi-Fi, not the
  * cable.  *held_present reports whether `held` (the address in use) is still
@@ -411,18 +410,27 @@ static uint32_t mdns_pick_ipv4(uint32_t held, int *held_present, int allow_usb_l
     if (dwRetVal == NO_ERROR) {
         uint32_t usb_link = 0;
         uint32_t fallback = 0;
+        uint32_t direct_link = 0;
+        uint32_t offline_link = 0;
         unsigned int usb_link_prefix = 0;
         unsigned int fallback_prefix = 0;
+        unsigned int direct_prefix = 0;
+        unsigned int offline_prefix = 0;
         ULONG fallback_metric = 0xFFFFFFFFu;
+        ULONG direct_metric = 0xFFFFFFFFu;
+        ULONG offline_metric = 0xFFFFFFFFu;
         for (PIP_ADAPTER_ADDRESSES pCurr = pAddresses; pCurr != NULL; pCurr = pCurr->Next) {
             if (pCurr->OperStatus != IfOperStatusUp) {
                 continue;
             }
+            int const direct_ap = pCurr->IfType == IF_TYPE_IEEE80211 &&
+                pCurr->Description != NULL && wcsstr(pCurr->Description, L"Wi-Fi Direct") != NULL;
             int const lan_link =
                 (pCurr->IfType == IF_TYPE_ETHERNET_CSMACD || pCurr->IfType == IF_TYPE_IEEE80211) &&
                 (pCurr->Flags & IP_ADAPTER_NO_MULTICAST) == 0 &&
+                pCurr->Description != NULL &&
                 wcsstr(pCurr->Description, L"Hyper-V") == NULL &&
-                wcsstr(pCurr->Description, L"Virtual") == NULL &&
+                (direct_ap || wcsstr(pCurr->Description, L"Virtual") == NULL) &&
                 wcsstr(pCurr->Description, L"WSL") == NULL &&
                 wcsstr(pCurr->Description, L"vEthernet") == NULL;
             for (PIP_ADAPTER_UNICAST_ADDRESS ua = pCurr->FirstUnicastAddress; ua != NULL; ua = ua->Next) {
@@ -434,24 +442,37 @@ static uint32_t mdns_pick_ipv4(uint32_t held, int *held_present, int allow_usb_l
                     *held_present = 1;
                 }
                 /* skip addresses still in duplicate-address detection */
-                if (!lan_link || ua->DadState != IpDadStatePreferred) {
+                if (!lan_link || ua->DadState != IpDadStatePreferred || candidate == 0 ||
+                    mdns_is_link_local(candidate)) {
                     continue;
                 }
-                if (mdns_is_usb_link(candidate) && pCurr->IfType != IF_TYPE_IEEE80211) {
+                if (direct_ap && pCurr->Ipv4Metric < direct_metric) {
+                    direct_link = candidate;
+                    direct_prefix = ua->OnLinkPrefixLength;
+                    direct_metric = pCurr->Ipv4Metric;
+                } else if (mdns_is_usb_link(candidate) && pCurr->IfType != IF_TYPE_IEEE80211) {
                     if (allow_usb_link && usb_link == 0) {
                         usb_link = candidate;
                         usb_link_prefix = ua->OnLinkPrefixLength;
                     }
-                } else if (pCurr->FirstGatewayAddress != NULL && !mdns_is_link_local(candidate) &&
-                           pCurr->Ipv4Metric < fallback_metric) {
-                    fallback = candidate;
-                    fallback_prefix = ua->OnLinkPrefixLength;
-                    fallback_metric = pCurr->Ipv4Metric;
+                } else if (!direct_ap) {
+                    if (pCurr->FirstGatewayAddress != NULL && pCurr->Ipv4Metric < fallback_metric) {
+                        fallback = candidate;
+                        fallback_prefix = ua->OnLinkPrefixLength;
+                        fallback_metric = pCurr->Ipv4Metric;
+                    }
+                    if (pCurr->Ipv4Metric < offline_metric) {
+                        offline_link = candidate;
+                        offline_prefix = ua->OnLinkPrefixLength;
+                        offline_metric = pCurr->Ipv4Metric;
+                    }
                 }
             }
         }
-        addr = usb_link != 0 ? usb_link : fallback;
-        *prefix_len = usb_link != 0 ? usb_link_prefix : fallback_prefix;
+        if (direct_link != 0) { addr = direct_link; *prefix_len = direct_prefix; }
+        else if (usb_link != 0) { addr = usb_link; *prefix_len = usb_link_prefix; }
+        else if (fallback != 0) { addr = fallback; *prefix_len = fallback_prefix; }
+        else { addr = offline_link; *prefix_len = offline_prefix; }
     }
     free(pAddresses);
     return addr;
