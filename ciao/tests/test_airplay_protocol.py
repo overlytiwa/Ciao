@@ -40,7 +40,7 @@ class Connection:
         return first, headers, body
 
 
-def exercise(port):
+def exercise(port, sender):
     session = str(uuid.uuid4())
     headers = {'X-Apple-Session-ID': session}
     with contextlib.ExitStack() as stack:
@@ -78,8 +78,10 @@ def exercise(port):
         reverse.send('POST', '/reverse', headers={**headers, 'Connection': 'Upgrade', 'Upgrade': 'PTTH/1.0', 'X-Apple-Purpose': 'event'})
         assert reverse.receive()[0] == 'HTTP/1.1 101 Switching Protocols'
         source = 'mlhls://fixture'
-        payload = {'uuid': str(uuid.uuid4()), 'Content-Location': source + '/master.m3u8',
-                   'Start-Position-Seconds': 2.5, 'clientProcName': 'YouTube'}
+        master_name = 'master.m3u8' if sender == 'YouTube' else 'playlist.m3u8?token=example'
+        master_url = source + '/' + master_name
+        payload = {'uuid': str(uuid.uuid4()), 'Content-Location': master_url,
+                   'Start-Position-Seconds': 2.5, 'clientProcName': sender}
         kind = {**headers, 'Content-Type': 'application/x-apple-binary-plist'}
         control.send('POST', '/play', plistlib.dumps(payload, fmt=plistlib.FMT_BINARY), kind)
         assert control.receive()[0] == 'HTTP/1.1 200 OK'
@@ -102,7 +104,8 @@ def exercise(port):
             first, _, data = reverse.receive()
             assert first == 'POST /event HTTP/1.1', first
             event = plistlib.loads(data)['request']
-            assert event['FCUP_Response_URL'] == source + f'/{name}.m3u8', event
+            expected_url = master_url if name == 'master' else source + '/media.m3u8'
+            assert event['FCUP_Response_URL'] == expected_url, event
             # Fragment one reply; coalesce its end with a second acknowledgement.
             ack = b'HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n'
             reverse.socket.sendall(ack[:17])
@@ -113,7 +116,7 @@ def exercise(port):
                 'FCUP_Response_StatusCode': 200, 'FCUP_Response_Data': manifest.encode()}}
             control.send('POST', '/action', plistlib.dumps(response, fmt=plistlib.FMT_BINARY), kind)
             assert control.receive()[0] == 'HTTP/1.1 200 OK'
-        print('PASS YouTube reverse-HTTP playlist exchange and acknowledgements')
+        print(f'PASS {sender} reverse-HTTP playlist exchange and acknowledgements')
         for path, expected in [('/master.m3u8', b'/media.m3u8'), ('/media.m3u8', b'https://example.test/one.ts')]:
             player = connect()
             player.send('GET', path, headers={'Host': 'localhost'})
@@ -131,27 +134,28 @@ def exercise(port):
 def main():
     with tempfile.TemporaryDirectory(prefix='ciao-protocol-') as folder:
         folder = Path(folder)
-        log = folder / 'receiver.log'
-        with log.open('w') as output:
-            process = subprocess.Popen([sys.argv[1], str(folder / 'receiver.pem')], stdout=output, stderr=subprocess.STDOUT)
-            try:
-                deadline = time.monotonic() + 8
-                while True:
-                    lines = log.read_text(errors='replace').splitlines()
-                    ready = next((line for line in lines if line.startswith('READY ')), None)
-                    if ready:
-                        break
-                    assert process.poll() is None and time.monotonic() < deadline, 'Protocol receiver did not start'
-                    time.sleep(.05)
-                exercise(int(ready.split()[1]))
-                assert process.wait(timeout=5) == 0
-            except Exception:
-                print(log.read_text(errors='replace'))
-                raise
-            finally:
-                if process.poll() is None:
-                    process.terminate()
-                    process.wait(timeout=5)
+        for sender in ('YouTube', 'ExampleWebPlayer'):
+            log = folder / f'{sender}.log'
+            with log.open('w') as output:
+                process = subprocess.Popen([sys.argv[1], str(folder / f'{sender}.pem')], stdout=output, stderr=subprocess.STDOUT)
+                try:
+                    deadline = time.monotonic() + 8
+                    while True:
+                        lines = log.read_text(errors='replace').splitlines()
+                        ready = next((line for line in lines if line.startswith('READY ')), None)
+                        if ready:
+                            break
+                        assert process.poll() is None and time.monotonic() < deadline, 'Protocol receiver did not start'
+                        time.sleep(.05)
+                    exercise(int(ready.split()[1]), sender)
+                    assert process.wait(timeout=5) == 0
+                except Exception:
+                    print(log.read_text(errors='replace'))
+                    raise
+                finally:
+                    if process.poll() is None:
+                        process.terminate()
+                        process.wait(timeout=5)
 
 
 if __name__ == '__main__':

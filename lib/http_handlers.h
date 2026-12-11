@@ -602,8 +602,8 @@ http_handler_action(raop_conn_t *conn, http_request_t *request, http_response_t 
             logger_log(raop->logger, LOGGER_DEBUG, "begin FCUP Response data:\n%s\nend FCUP Response data", playlist);
         }
 
-        char *ptr = strstr(fcup_response_url, "/master.m3u8");
-        if (ptr) {
+        const char *master_uri = get_master_uri(airplay_video);
+        if (master_uri && !strcmp(fcup_response_url, master_uri)) {
             /* this is a master playlist */
 
             /* filter to remove unplayable streams described in custom profile: needed on low-power devices (Raspberry PI models) */
@@ -697,7 +697,6 @@ http_handler_play(raop_conn_t *conn, http_request_t *request, http_response_t *r
     plist_t req_root_node = NULL;
     float start_position_seconds = 0.0f;
     bool data_is_binary_plist = false;
-    char supported_hls_proc_names[] = "YouTube;";
     airplay_video_t *airplay_video = NULL;
     
     logger_log(raop->logger, LOGGER_DEBUG, "http_handler_play");
@@ -854,8 +853,11 @@ http_handler_play(raop_conn_t *conn, http_request_t *request, http_response_t *r
     } else {
         plist_get_string_val(req_content_location_node, &playback_location);
     }
-    /* we support HLS playlists if the playback location is terminated by "/master.m3u8", otherwise pass location to player */
-    const char *uri_suffix = strstr(playback_location, "/master.m3u8");    
+    /* The iPhone can use any playlist filename, often with a query token. */
+    const char *last_slash = strrchr(playback_location, '/');
+    const char *hls_extension = last_slash ? strstr(last_slash, ".m3u8") : NULL;
+    bool is_hls = hls_extension &&
+        (hls_extension[5] == '\0' || hls_extension[5] == '?' || hls_extension[5] == '#');
     
     plist_t req_start_position_seconds_node = plist_dict_get_item(req_root_node, "Start-Position-Seconds");
     if (!req_start_position_seconds_node) {
@@ -874,35 +876,34 @@ http_handler_play(raop_conn_t *conn, http_request_t *request, http_response_t *r
         raop->callbacks.on_video_play(raop->callbacks.cls,
                                       get_playback_location(airplay_video),
                                       start_position_seconds);
-    } else if (uri_suffix) {
+    } else if (is_hls) {
         plist_t req_client_proc_name_node = plist_dict_get_item(req_root_node, "clientProcName");
         if (req_client_proc_name_node) {
             plist_get_string_val(req_client_proc_name_node, &client_proc_name);
-            if (!strstr(supported_hls_proc_names, client_proc_name)){
-                logger_log(raop->logger, LOGGER_WARNING, "Unsupported m3u8 HLS streaming format: clientProcName %s not found in supported list: %s",
-                           client_proc_name, supported_hls_proc_names);
-            }
+            if (client_proc_name)
+                logger_log(raop->logger, LOGGER_INFO, "AirPlay HLS sender: %s", client_proc_name);
             plist_mem_free(client_proc_name);
         }
-        size_t len = strlen(get_uri_local_prefix(airplay_video)) + strlen(uri_suffix);
+        set_master_uri(airplay_video, playback_location);
+        size_t len = strlen(get_uri_local_prefix(airplay_video)) + strlen("/master.m3u8");
         char *location = (char *) calloc(len + 1, sizeof(char));
         if (!location) {
             printf("Memory allocation failed (location)\n");
             exit(1);
         }
         strcat(location, get_uri_local_prefix(airplay_video));
-        strcat(location, uri_suffix);
+        strcat(location, "/master.m3u8");
         set_playback_location(airplay_video, location, strlen(location));
         free(location);
-        char *uri_prefix = (char *) calloc(strlen(playback_location) + 1, sizeof(char));
-        if (!playback_location) {
-            printf("Memeory allocation failed (playback_location)\n");
-            exit(1);
+        size_t prefix_len = (size_t) (last_slash - playback_location);
+        char *uri_prefix = (char *) calloc(prefix_len + 1, sizeof(char));
+        if (!uri_prefix || !get_master_uri(airplay_video)) {
+            free(uri_prefix);
+            logger_log(raop->logger, LOGGER_ERR, "Could not store the AirPlay HLS playlist URL");
+            goto play_error;
         }
-        strcat(uri_prefix, playback_location);
-        char *end = strstr(uri_prefix, "/master.m3u8");
-        *end = '\0';
-        set_uri_prefix(airplay_video, uri_prefix, strlen(uri_prefix));
+        memcpy(uri_prefix, playback_location, prefix_len);
+        set_uri_prefix(airplay_video, uri_prefix, prefix_len);
         free (uri_prefix);
         set_next_media_uri_id(airplay_video, 0);
         fcup_request((void *) conn, playback_location, apple_session_id, get_next_FCUP_RequestID(airplay_video));

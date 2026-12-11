@@ -50,6 +50,7 @@ struct airplay_video_s {
     char *apple_session_id;
     char *playback_uuid;
     char *uri_prefix;
+    char *master_uri;
     char *local_uri_prefix;
     char *playback_location;
     const char *lang;
@@ -104,6 +105,7 @@ airplay_video_t *airplay_video_init(raop_t *raop, unsigned short http_port, cons
     airplay_video->start_position_seconds = 0.0f;
     airplay_video->playback_uuid = NULL;
     airplay_video->uri_prefix = NULL;
+    airplay_video->master_uri = NULL;
     airplay_video->playback_location = NULL;
     airplay_video->media_data_store = NULL;
     airplay_video->master_playlist = NULL;
@@ -124,6 +126,7 @@ airplay_video_destroy(airplay_video_t *airplay_video) {
     if (airplay_video->uri_prefix) {
         free(airplay_video->uri_prefix);
     }
+    free(airplay_video->master_uri);
     if (airplay_video->local_uri_prefix) {
         free(airplay_video->local_uri_prefix);
     }
@@ -183,6 +186,19 @@ void set_uri_prefix(airplay_video_t *airplay_video, const char *uri_prefix, size
     }
     airplay_video->uri_prefix = str;
     str = NULL;
+}
+
+void set_master_uri(airplay_video_t *airplay_video, const char *uri) {
+    size_t length = strlen(uri);
+    char *copy = (char *) malloc(length + 1);
+    if (!copy) return;
+    memcpy(copy, uri, length + 1);
+    free(airplay_video->master_uri);
+    airplay_video->master_uri = copy;
+}
+
+const char *get_master_uri(airplay_video_t *airplay_video) {
+    return airplay_video ? airplay_video->master_uri : NULL;
 }
 
 void set_playback_location(airplay_video_t *airplay_video, const char *location, size_t len) {

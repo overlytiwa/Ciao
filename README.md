@@ -54,6 +54,9 @@ screen sharing. The phone remains the source of the picture and sound.
 
 Choose **Mode → AirPlay video**, then use the AirPlay button **inside the
 video app** on the iPhone. Ciao supports compatible, unprotected media.
+AirPlay videos from websites can play when the site supplies a reachable
+HTTP or HLS stream in a supported format. A site that only provides an
+encrypted stream or a phone-local `blob:` URL cannot be played from its URL.
 Protected streaming titles, including FairPlay-protected Apple TV movies,
 are outside this receiver's supported content.
 

@@ -1,5 +1,11 @@
 # Ciao changelog
 
+## 1.4.6 candidate - 2026-12-11
+
+- Accept AirPlay HLS playlist URLs with names other than `master.m3u8`, including query tokens, while preserving YouTube playback.
+- Use the sending app's original playlist URL for FCUP requests and Ciao's local master playlist for decoding.
+- Compatible unprotected HTTP and HLS videos can play from web pages and apps; FairPlay-protected streams remain unsupported.
+
 ## 1.4.5 - 2026-12-10
 
 - Accept YouTube HLS segment URLs without filename extensions while retaining the network protocol whitelist and TLS verification.

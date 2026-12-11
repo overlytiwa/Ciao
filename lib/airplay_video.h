@@ -37,6 +37,8 @@ float get_resume_position_seconds(airplay_video_t *airplay_video);
 void set_playback_uuid(airplay_video_t *airplay_video, const char *playback_uuid, size_t len);
 const char *get_playback_uuid(airplay_video_t *airplay_video);
 void set_uri_prefix(airplay_video_t *airplay_video, const char *uri_prefix, size_t len);
+void set_master_uri(airplay_video_t *airplay_video, const char *uri);
+const char *get_master_uri(airplay_video_t *airplay_video);
 const char *get_uri_prefix(airplay_video_t *airplay_video);
 char *get_uri_local_prefix(airplay_video_t *airplay_video);
 void set_playback_location(airplay_video_t *airplay_video, const char *location, size_t len);
