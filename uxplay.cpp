@@ -2331,11 +2331,16 @@ extern "C" void video_process (void *cls, raop_ntp_t *ntp, video_decode_struct *
     }
 }
 
-extern "C" void ciao_media_play(void *, const char *location,float start){native_media_play_url(location,start);}
+extern "C" void ciao_airplay_loading(int loading);
+extern "C" void ciao_media_play(void *, const char *location,float start){
+    native_media_play_url(location,start);
+    native_media_playback info;native_media_url_info(&info);
+    if(!info.ended)ciao_airplay_loading(1);
+}
 extern "C" void ciao_media_scrub(void *,float position){native_media_seek_url(position);}
 extern "C" void ciao_media_rate(void *,float rate){native_media_rate_url(rate);}
-extern "C" void ciao_media_stop(void *){native_media_stop_url();}
-extern "C" float ciao_media_remove(void *){native_media_playback info;native_media_url_info(&info);native_media_stop_url();return (float)info.position;}
+extern "C" void ciao_media_stop(void *){ciao_airplay_loading(0);native_media_stop_url();}
+extern "C" float ciao_media_remove(void *){ciao_airplay_loading(0);native_media_playback info;native_media_url_info(&info);native_media_stop_url();return (float)info.position;}
 extern "C" void ciao_media_info(void *,playback_info_t *info){
     native_media_playback state;native_media_url_info(&state);memset(info,0,sizeof(*info));
     info->duration=state.ended?-1:state.duration;info->position=state.position;info->rate=state.rate;

@@ -988,7 +988,7 @@ namespace uxplay
             window->set_status(
                 std::format(L"{} · {}", settings.window_title, ui_string(ui_text::waiting_for_connection)));
             window->set_stream_info({}, {});
-            if (!settings.keep_window_on_stop)
+            if (!settings.keep_window_on_stop && !window->airplay_loading())
             {
                 window->hide();
             }
@@ -1001,6 +1001,8 @@ namespace uxplay
             // window is neither resized nor shown again for it.
             return;
         }
+        if (stream->source == media_source::airplay && window->airplay_loading())
+            window->set_airplay_loading(false);
         bool const became_shown = displayed_source.exchange(static_cast<int>(stream->source)) < 0;
         system_tuning::set_session_active(true);
         bool const over_usb = airplay_over_usb.load();
@@ -1708,10 +1710,12 @@ namespace uxplay
         window_events.on_close_requested = [engine]
         {
             int const shown = engine->displayed_source.load();
+            bool const loading = engine->window->airplay_loading();
+            engine->window->set_airplay_loading(false);
             engine->window->hide();
-            if (shown >= 0 && engine->callbacks.on_window_closed)
+            if ((shown >= 0 || loading) && engine->callbacks.on_window_closed)
             {
-                engine->callbacks.on_window_closed(static_cast<media_source>(shown));
+                engine->callbacks.on_window_closed(loading ? media_source::airplay : static_cast<media_source>(shown));
             }
         };
         window_events.on_usb_device_change = [engine]
@@ -2026,6 +2030,7 @@ namespace uxplay
 
     void media_engine::video_stop(media_source source)
     {
+        if (source == media_source::airplay) impl->window->set_airplay_loading(false);
         video_pipeline &pipeline = impl->video[source_index(source)];
         {
             std::scoped_lock lock{pipeline.mutex};

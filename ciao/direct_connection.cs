@@ -139,6 +139,8 @@ namespace CiaoDirect {
         readonly Network network=new Network();
         readonly Label state=new Label();
         readonly TextBox details=new TextBox();
+        readonly PictureBox qr=new PictureBox();
+        readonly Label scan=new Label();
         readonly Button start=new Button(), stop=new Button();
         readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
         readonly Process parent;
@@ -150,18 +152,20 @@ namespace CiaoDirect {
         public ConnectionWindow(string executable,int parentId,string sid) {
             receiver=executable; rule="Ciao direct connection ("+sid+")";
             if(parentId>0) { parent=Process.GetProcessById(parentId); parentStart=parent.StartTime; }
-            Text="Ciao direct connection"; ClientSize=new Size(480,310);
+            Text="Ciao direct connection"; ClientSize=new Size(780,340);
             FormBorderStyle=FormBorderStyle.FixedDialog; MaximizeBox=false;
             StartPosition=FormStartPosition.CenterScreen;
             Font=new Font("Segoe UI",10);
-            var instructions=new Label { Left=20,Top=18,Width=440,Height=65,
+            var instructions=new Label { Left=20,Top=18,Width=740,Height=65,
                 Text="Create local Wi-Fi for your iPhone. No router or internet is needed.\nKeep this window open while using the connection." };
             state.SetBounds(20,90,440,50); state.Text="Ready to start";
             details.SetBounds(20,143,440,92); details.Multiline=true; details.ReadOnly=true;
             details.Text="After starting, join the network in iPhone Settings > Wi-Fi, then choose Screen Mirroring > Ciao.";
-            start.SetBounds(20,255,210,35); start.Text="Start local Wi-Fi";
-            stop.SetBounds(250,255,210,35); stop.Text="Stop"; stop.Enabled=false;
-            Controls.AddRange(new Control[]{instructions,state,details,start,stop});
+            scan.SetBounds(482,40,270,28); scan.Text="Scan with iPhone Camera to join"; scan.Visible=false;
+            qr.SetBounds(480,70,270,270); qr.SizeMode=PictureBoxSizeMode.CenterImage; qr.Visible=false;
+            start.SetBounds(20,285,210,35); start.Text="Start local Wi-Fi";
+            stop.SetBounds(250,285,210,35); stop.Text="Stop"; stop.Enabled=false;
+            Controls.AddRange(new Control[]{instructions,state,details,start,stop,scan,qr});
             start.Click+=(sender,args)=>StartNetwork();
             stop.Click+=(sender,args)=>StopNetwork();
             timer.Interval=500; timer.Tick+=(sender,args)=>Tick(); timer.Start();
@@ -197,7 +201,15 @@ namespace CiaoDirect {
                     firewall=true; Firewall(true,link); waiting=false;
                     state.Text="Local Wi-Fi is on. Join it from the iPhone.";
                     details.Text="Network: "+network.Ssid+Environment.NewLine+"Password: "+network.Password+
-                        Environment.NewLine+"Choose Screen Mirroring > Ciao. Stay connected if iOS says No Internet.";
+                        Environment.NewLine+"Scan the QR or join in Wi-Fi Settings, then Screen Mirroring > Ciao. Stay connected if iOS says No Internet.";
+                    try {
+                        qr.Image=WifiQr.Image(network.Ssid,network.Password);
+                        qr.Visible=true; scan.Visible=true;
+                    } catch(Exception ex) {
+                        scan.Text="QR unavailable: enter the password manually";
+                        scan.Visible=true;
+                        details.Text+=Environment.NewLine+ex.GetBaseException().Message;
+                    }
                 } else if(DateTime.UtcNow>deadline) {
                     StopNetwork(); state.Text="No local Wi-Fi address appeared. Turn Windows Mobile hotspot off, check your Wi-Fi driver, and try again.";
                 }
@@ -210,7 +222,12 @@ namespace CiaoDirect {
             waiting=false;
             try { if(firewall) Firewall(false,null); }
             catch(Exception ex) { failure="Firewall cleanup failed: "+ex.GetBaseException().Message; }
-            finally { firewall=false; start.Enabled=true; stop.Enabled=false; details.Text=""; }
+            finally {
+                firewall=false; start.Enabled=true; stop.Enabled=false; details.Text="";
+                var old=qr.Image; qr.Image=null; if(old!=null) old.Dispose();
+                qr.Visible=false; scan.Visible=false;
+                scan.Text="Scan with iPhone Camera to join";
+            }
             state.Text=failure==null?"Stopped":failure;
         }
 
@@ -258,6 +275,10 @@ namespace CiaoDirect {
         }
 
         public static string Validate() {
+            if(WifiQr.Payload("Ciao-123","pa;ss")!="WIFI:T:WPA;S:Ciao-123;P:pa\\;ss;;")
+                throw new InvalidOperationException("Wi-Fi QR escaping failed");
+            using(var image=WifiQr.Image("Ciao-123","password"))
+                if(image.Width!=270 || image.Height!=270) throw new InvalidOperationException("Wi-Fi QR size failed");
             if(Network.Subnet(IPAddress.Parse("192.168.137.1"),IPAddress.Parse("255.255.255.0"))!="192.168.137.0/24" ||
                Network.Subnet(IPAddress.Parse("10.32.5.9"),IPAddress.Parse("255.255.0.0"))!="10.32.0.0/16")
                 throw new InvalidOperationException("Subnet check failed");

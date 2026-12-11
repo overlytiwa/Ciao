@@ -1,6 +1,11 @@
 # Ciao changelog
 
-## 1.4.6 candidate - 2026-12-11
+## 1.4.7 candidate - 2026-12-11
+
+- Show an AirPlay title while a URL video is loading, then clear it on the first displayed frame or when playback ends. Screen Mirroring does not use this title.
+- Display a locally generated Wi-Fi QR code for the temporary hotspot once it starts. Clear the QR code when the hotspot stops.
+
+## 1.4.6 - 2026-12-11
 
 - Accept AirPlay HLS playlist URLs with names other than `master.m3u8`, including query tokens, while preserving YouTube playback.
 - Use the sending app's original playlist URL for FCUP requests and Ciao's local master playlist for decoding.

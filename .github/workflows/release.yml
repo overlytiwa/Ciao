@@ -88,7 +88,7 @@ jobs:
           if($env:CIAO_THUMBPRINT){$buildOptions.SigningCertificateThumbprint=$env:CIAO_THUMBPRINT}
           ./ciao/Build.ps1 @buildOptions
           if($LASTEXITCODE){throw 'Build failed.'}
-          Get-FileHash dist/Ciao.exe,dist/CiaoSetup.exe,dist/Ciao-source.zip,dist/direct_connection.ps1,dist/direct_connection.cs -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content dist/SHA256SUMS.txt
+          Get-FileHash dist/Ciao.exe,dist/CiaoSetup.exe,dist/Ciao-source.zip,dist/direct_connection.ps1,dist/direct_connection.cs,dist/wifi_qr_code.cs -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content dist/SHA256SUMS.txt
       - name: Remove signing identity
         if: always() && steps.signing.outputs.thumbprint != ''
         shell: pwsh
