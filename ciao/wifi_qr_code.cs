@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Offline QR encoder for Ciao's temporary Wi-Fi network (QR Model 2, version 5-L).
-using System;
-using System.Collections.Generic;
-using System.Drawing;
-using System.Text;
-
 namespace CiaoDirect {
+    using System;
+    using System.Collections.Generic;
+    using System.Drawing;
+    using System.Text;
     public static class WifiQr {
         const int Side=37, DataLength=108, ErrorLength=26;
         static string Escape(string text) {
