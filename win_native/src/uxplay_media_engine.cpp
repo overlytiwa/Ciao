@@ -1001,7 +1001,7 @@ namespace uxplay
             // window is neither resized nor shown again for it.
             return;
         }
-        if (stream->source == media_source::airplay && window->airplay_loading())
+        if (stream->source == media_source::airplay)
             window->set_airplay_loading(false);
         bool const became_shown = displayed_source.exchange(static_cast<int>(stream->source)) < 0;
         system_tuning::set_session_active(true);
