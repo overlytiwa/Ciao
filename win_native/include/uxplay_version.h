@@ -27,10 +27,10 @@
 
 #define UXPLAY_VERSION_MAJOR 1
 #define UXPLAY_VERSION_MINOR 4
-#define UXPLAY_VERSION_PATCH 5
-#define UXPLAY_VERSION_TEXT "1.4.5"
+#define UXPLAY_VERSION_PATCH 6
+#define UXPLAY_VERSION_TEXT "1.4.6"
 /* the day this version was published (ISO 8601), shown in "About" */
-#define UXPLAY_RELEASE_DATE "2026-12-10"
+#define UXPLAY_RELEASE_DATE "2026-12-11"
 #define UXPLAY_CORE_VERSION "1.74"
 #define UXPLAY_PROJECT_URL "https://github.com/bestkakkoii/MirrorDock"
 /* Where the update check asks for the newest published release (GitHub's
