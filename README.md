@@ -25,7 +25,7 @@ Right-click the pizza-box icon near the Windows clock for settings and **Quit**.
 
 Choose **Connect without a router...** from Ciao's tray menu, allow the Windows
 prompt, then click **Start local Wi-Fi**. On the iPhone, join the displayed
-network in **Settings → Wi-Fi** using its password. Stay connected if the
+network by scanning the QR code with Camera, or enter its password in **Settings → Wi-Fi**. Stay connected if the
 phone reports no internet, then choose **Screen Mirroring → Ciao**.
 
 This creates a local access point on the PC. No router, internet subscription
@@ -33,7 +33,7 @@ or companion iPhone app is needed. Wi-Fi must be on and the adapter must support
 Wi-Fi Direct. Turn Windows Mobile hotspot off first. Keep the connection window
 open; **Stop**, closing that window, or quitting Ciao ends the access point.
 Its temporary firewall rule applies only to Ciao on that local address/subnet.
-Install using Ciao Setup, or keep the two direct_connection helper files beside
+Install using Ciao Setup, or keep `direct_connection.ps1`, `direct_connection.cs` and `wifi_qr_code.cs` beside
 the portable executable. This is experimental: hotspot start/stop has passed
 on the development PC; iPhone discovery/mirroring still needs a physical test.
 

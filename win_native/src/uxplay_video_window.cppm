@@ -167,6 +167,9 @@ export namespace uxplay
         void hide();
         void set_phone_frame(int model,phone_frame_style style);
         void set_view_mode(int mode);
+        // URL AirPlay only: show a title until its first decoded frame.
+        void set_airplay_loading(bool loading);
+        [[nodiscard]] bool airplay_loading() const;
         void set_prefer_sdr(bool enabled);
         void set_title(std::wstring title);
         void toggle_fullscreen();

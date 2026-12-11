@@ -23,7 +23,7 @@ try {
     }
     foreach ($reference in $references) { [void]$parameters.ReferencedAssemblies.Add($reference) }
     $provider=New-Object Microsoft.CSharp.CSharpCodeProvider
-    try { $result=$provider.CompileAssemblyFromSource($parameters,[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'direct_connection.cs'))) }
+    try { $result=$provider.CompileAssemblyFromSource($parameters,@([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'direct_connection.cs')),[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'wifi_qr_code.cs')))) }
     finally { $provider.Dispose() }
     if ($result.Errors.HasErrors) { throw (($result.Errors | ForEach-Object { $_.ToString() }) -join "`n") }
     [void]$result.CompiledAssembly
