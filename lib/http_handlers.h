@@ -729,6 +729,7 @@ http_handler_play(raop_conn_t *conn, http_request_t *request, http_response_t *r
             const char *position=strstr(request_data,"Start-Position: ");
             float fraction=position?(float)atof(position+strlen("Start-Position: ")):0;
             if(strncmp(location,"http://",7) && strncmp(location,"https://",8)) {free(location);goto play_error;}
+            raop_set_active_video_session(raop, apple_session_id);
             raop->callbacks.on_video_play(raop->callbacks.cls,location,-fraction-1.0F);
             free(location);return;
         }
@@ -781,6 +782,7 @@ http_handler_play(raop_conn_t *conn, http_request_t *request, http_response_t *r
         float resume_pos = get_resume_position_seconds(airplay_video);
         float start_pos = get_start_position_seconds(airplay_video);
 	//printf("========= %f ============call on_video_play===== %f ==========\n", start_pos, resume_pos);
+        raop_set_active_video_session(raop, apple_session_id);
         raop->callbacks.on_video_play(raop->callbacks.cls,
                                       get_playback_location(airplay_video),
                                       resume_pos > start_pos ? resume_pos : start_pos);
@@ -873,6 +875,7 @@ http_handler_play(raop_conn_t *conn, http_request_t *request, http_response_t *r
     if (!strncmp(playback_location, "http://", strlen("http://")) ||
         !strncmp(playback_location, "https://", strlen("https://"))) {
         set_playback_location(airplay_video, playback_location, strlen(playback_location));
+        raop_set_active_video_session(raop, apple_session_id);
         raop->callbacks.on_video_play(raop->callbacks.cls,
                                       get_playback_location(airplay_video),
                                       start_position_seconds);
@@ -906,6 +909,7 @@ http_handler_play(raop_conn_t *conn, http_request_t *request, http_response_t *r
         set_uri_prefix(airplay_video, uri_prefix, prefix_len);
         free (uri_prefix);
         set_next_media_uri_id(airplay_video, 0);
+        raop_set_active_video_session(raop, apple_session_id);
         fcup_request((void *) conn, playback_location, apple_session_id, get_next_FCUP_RequestID(airplay_video));
     } else {
         logger_log(raop->logger, LOGGER_ERR, "Content-Location has unsupported form:\n%s\n", playback_location);

@@ -4,6 +4,7 @@
 
 - Show an AirPlay title while a URL video is loading, then clear it on the first displayed frame or when playback ends. Screen Mirroring does not use this title.
 - Display a locally generated Wi-Fi QR code for the temporary hotspot once it starts. Clear the QR code when the hotspot stops.
+- Resume URL videos at the requested time even when the source cannot seek directly; stop URL playback when its reverse AirPlay session closes or a stop request arrives.
 
 ## 1.4.6 - 2026-12-11
 

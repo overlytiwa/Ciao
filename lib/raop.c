@@ -80,6 +80,7 @@ struct raop_s {
     unsigned char auth_fail_count;
     airplay_video_t *airplay_video[MAX_AIRPLAY_VIDEO];
     int current_video;
+    char *active_video_session_id;
     bool hls_support, hls_pending;
     const char *lang,*lang_subtitles,*lang_system;
 };
@@ -111,6 +112,14 @@ struct raop_conn_s {
     char *client_session_id;
 };
 typedef struct raop_conn_s raop_conn_t;
+
+static void raop_set_active_video_session(raop_t *raop, const char *session_id) {
+    char *copy = strdup(session_id);
+    if (copy) {
+        free(raop->active_video_session_id);
+        raop->active_video_session_id = copy;
+    }
+}
 
 #include "raop_handlers.h"
 #include "http_handlers.h"
@@ -554,6 +563,18 @@ conn_destroy(void *ptr) {
     raop_t *raop = conn->raop;
     logger_log(raop->logger, LOGGER_DEBUG, "Destroying connection");
 
+    /* When the sender switches playback back to the phone it may close the
+       reverse AirPlay channel without POST /stop. Only close the active
+       video session, not an unrelated or replaced reverse connection. */
+    if (conn->connection_type == CONNECTION_TYPE_EVENT &&
+        raop->active_video_session_id && raop->callbacks.on_video_stop &&
+        (!conn->client_session_id ||
+         strcmp(conn->client_session_id, raop->active_video_session_id) == 0) &&
+        httpd_count_connection_type(raop->httpd, CONNECTION_TYPE_EVENT) == 1) {
+        logger_log(raop->logger, LOGGER_INFO, "AirPlay reverse channel closed: stopping active video");
+        raop->callbacks.on_video_stop(raop->callbacks.cls);
+    }
+
     /* only for a connection the host was told about (see conn_request) */
     if (conn->host_conn_init && raop->callbacks.conn_destroy) {
         raop->callbacks.conn_destroy(raop->callbacks.cls);
@@ -690,6 +711,7 @@ raop_destroy(raop_t *raop) {
         raop_destroy_airplay_video(raop,-1);
         pairing_destroy(raop->pairing);
         httpd_destroy(raop->httpd);
+        free(raop->active_video_session_id);
         logger_destroy(raop->logger);
         if (raop->nonce) {
             free(raop->nonce);

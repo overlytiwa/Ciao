@@ -123,13 +123,21 @@ class media_player {
                     log::info("AirPlay media seek: {:.3f} seconds",seek);
                     int result=av_seek_frame(r.input,seek_stream,seek_stamp,AVSEEK_FLAG_BACKWARD);
                     log::info("AirPlay seek: demuxer reset {}",result);
-                    if(result>=0) {
-                        if(r.filter)av_bsf_flush(r.filter);if(r.audio)avcodec_flush_buffers(r.audio);
-                        swr_free(&r.resampler);output_rate=0;
-                        origin=clock::now_ns()+180*clock::ns_per_ms-static_cast<std::int64_t>((seek+stream_start)*clock::ns_per_second);position.store(seek);
-                        discard_audio_before=seek+stream_start;
-                        engine.media_seek(*origin+static_cast<std::int64_t>((seek+stream_start)*clock::ns_per_second));
+                    if(result<0 && seek<position.load()) {
+                        // A non-seekable stream cannot rewind. Keep the actual playback position.
+                        log::warning("AirPlay media: this stream cannot seek backwards to {:.3f} seconds",seek);
+                        continue;
                     }
+                    if(result<0)
+                        log::warning("AirPlay media: stream is not seekable; decoding forward to {:.3f} seconds",seek);
+                    if(r.filter)av_bsf_flush(r.filter);if(r.audio)avcodec_flush_buffers(r.audio);
+                    swr_free(&r.resampler);output_rate=0;
+                    origin=clock::now_ns()+180*clock::ns_per_ms-static_cast<std::int64_t>((seek+stream_start)*clock::ns_per_second);
+                    position.store(seek);
+                    discard_audio_before=seek+stream_start;
+                    // Decode reference frames but do not display them before the requested time.
+                    // This also works when the demuxer cannot seek and must read from the start.
+                    engine.media_seek(*origin+static_cast<std::int64_t>((seek+stream_start)*clock::ns_per_second));
                 }
                 network_deadline.store(clock::now_ns()+12*clock::ns_per_second);
                 int result=av_read_frame(r.input,r.packet);
