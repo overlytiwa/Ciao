@@ -11,7 +11,7 @@ try {
     $parameters.GenerateInMemory=$true
     $parameters.TreatWarningsAsErrors=$true
     $parameters.CompilerOptions='/optimize+'
-    $references=@('System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','Microsoft.CSharp.dll',
+    $references=@('System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','Microsoft.CSharp.dll','System.Security.dll','System.ServiceProcess.dll',
         "$env:SystemRoot\System32\WinMetadata\Windows.Devices.winmd",
         "$env:SystemRoot\System32\WinMetadata\Windows.Foundation.winmd",
         "$env:SystemRoot\System32\WinMetadata\Windows.Security.winmd",
@@ -40,6 +40,15 @@ try {
     [CiaoDirect.Program]::Run($receiver,$ParentProcessId,$identity.User.Value)
 } catch {
     if ($Probe -or $Smoke -or $ValidateOnly) { Write-Error $_; exit 1 }
-    [void][Windows.Forms.MessageBox]::Show($_.Exception.GetBaseException().Message,'Ciao direct connection','OK','Error')
+    $failure=$_.Exception.GetBaseException()
+    $message=switch ($failure.HResult) {
+        -2147023143 { 'A Windows service is unavailable (0x800706D9). Check Windows Defender Firewall and the RPC services in Services (services.msc).' }
+        default {
+            if ($failure.Message -match '^(Open Connect|Keep this helper)') { $failure.Message }
+            elseif ('CiaoDirect.Program' -as [type]) { [CiaoDirect.Program]::DescribeLaunchError($failure) }
+            else { 'Ciao could not load its direct connection helper. Reinstall Ciao if the error continues. (0x{0:X8})' -f $failure.HResult }
+        }
+    }
+    [void][Windows.Forms.MessageBox]::Show($message,'Ciao direct connection','OK','Error')
     exit 1
 }

@@ -33,6 +33,20 @@ or companion iPhone app is needed. Wi-Fi must be on and the adapter must support
 Wi-Fi Direct. Turn Windows Mobile hotspot off first. Keep the connection window
 open; **Stop**, closing that window, or quitting Ciao ends the access point.
 Its temporary firewall rule applies only to Ciao on that local address/subnet.
+
+The first start saves a unique Wi-Fi name and password for the Windows account
+used to approve the administrator prompt. Ciao reuses them after stopping,
+restarting, rebooting, and updating. Use **Reset Wi-Fi...** to replace both and
+join the new network on your iPhone. Your first start after upgrading from a
+version that picked credentials every time creates a new pair. If Windows
+cannot read the saved pair, Ciao asks you to reset it. If the saved entry has
+been deleted, the next start creates a new pair.
+
+If Ciao shows `0x800706D9` while checking Windows Firewall, open **Services**
+(`services.msc`) and check that **Windows Defender Firewall** and **Base
+Filtering Engine** are running. Ask your administrator if either cannot start.
+**Copy diagnostics** copies the startup stage, Windows error codes, and service
+states without the Wi-Fi name or password.
 Install using Ciao Setup, or keep the two direct_connection helper files beside
 the portable executable. This is experimental: hotspot start/stop has passed
 on the development PC; iPhone discovery/mirroring still needs a physical test.
