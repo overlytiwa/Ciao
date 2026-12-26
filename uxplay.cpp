@@ -2123,11 +2123,13 @@ static bool check_blocked_client(char *deviceid) {
 
 //to be simplified
 
+extern "C" void ciao_media_stop(void *cls);
+
 extern "C" void video_reset(void *cls, reset_type_t type) {
     switch (type) {
     case RESET_TYPE_HLS_SHUTDOWN:
     case RESET_TYPE_HLS_EOS:
-        native_media_stop_url();return;
+        ciao_media_stop(cls);return;
     case RESET_TYPE_ON_VIDEO_PLAY:
     case RESET_TYPE_RTP_TO_HLS_TEARDOWN:
         native_media_airplay_video_stop();native_media_airplay_audio_stop();return;
@@ -2331,11 +2333,26 @@ extern "C" void video_process (void *cls, raop_ntp_t *ntp, video_decode_struct *
     }
 }
 
-extern "C" void ciao_media_play(void *, const char *location,float start){native_media_play_url(location,start);}
+extern "C" void ciao_airplay_loading(int loading);
+// A stop request arrives on the AirPlay HTTP thread. Complete the stop on the
+// receiver loop so HLS reads can finish and the media worker can be joined.
+static std::atomic<unsigned long long> ciao_url_session{0};
+static void ciao_media_stop_deferred(){
+    auto const session=ciao_url_session.load();
+    event_loop.post([session]{
+        if(session==ciao_url_session.load()) native_media_stop_url();
+    });
+}
+extern "C" void ciao_media_play(void *, const char *location,float start){
+    ++ciao_url_session;
+    native_media_play_url(location,start);
+    native_media_playback info;native_media_url_info(&info);
+    if(!info.ended)ciao_airplay_loading(1);
+}
 extern "C" void ciao_media_scrub(void *,float position){native_media_seek_url(position);}
 extern "C" void ciao_media_rate(void *,float rate){native_media_rate_url(rate);}
-extern "C" void ciao_media_stop(void *){native_media_stop_url();}
-extern "C" float ciao_media_remove(void *){native_media_playback info;native_media_url_info(&info);native_media_stop_url();return (float)info.position;}
+extern "C" void ciao_media_stop(void *){ciao_airplay_loading(0);ciao_media_stop_deferred();}
+extern "C" float ciao_media_remove(void *){ciao_airplay_loading(0);native_media_playback info;native_media_url_info(&info);ciao_media_stop_deferred();return (float)info.position;}
 extern "C" void ciao_media_info(void *,playback_info_t *info){
     native_media_playback state;native_media_url_info(&state);memset(info,0,sizeof(*info));
     info->duration=state.ended?-1:state.duration;info->position=state.position;info->rate=state.rate;

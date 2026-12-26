@@ -35,6 +35,7 @@ namespace uxplay
     {
         constexpr wchar_t const *window_class_name = video_window_class_name;
         constexpr UINT message_phone_frame = WM_APP + 18;
+        constexpr UINT message_airplay_loading = WM_APP + 19;
         constexpr UINT message_show = WM_APP + 1;
         constexpr UINT message_hide = WM_APP + 2;
         constexpr UINT message_title = WM_APP + 3;
@@ -238,6 +239,9 @@ namespace uxplay
         std::wstring usb_link_text{ui_string(ui_text::usb_checking)};
         std::mutex text_mutex;
         HWND window = nullptr;
+        HWND airplay_title = nullptr;
+        HFONT airplay_font = nullptr;
+        std::atomic<bool> loading_airplay{false};
         HDEVNOTIFY device_notification = nullptr;
         HANDLE address_notification = nullptr;
         HANDLE interface_notification = nullptr;
@@ -1467,6 +1471,43 @@ namespace uxplay
             }
             return 0;
         }
+        case message_airplay_loading:
+        {
+            bool const loading = wparam != 0 && view_mode.load() == 1;
+            loading_airplay.store(loading);
+            if (loading && !airplay_title)
+            {
+                airplay_font = CreateFontW(-52, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+                                           DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                                           CLEARTYPE_QUALITY, DEFAULT_PITCH, L"Segoe UI");
+                airplay_title = CreateWindowExW(0, L"STATIC", L"AirPlay",
+                    WS_CHILD | SS_CENTER | SS_CENTERIMAGE, 0, 0, 0, 0,
+                    window, nullptr, GetModuleHandleW(nullptr), nullptr);
+                if (airplay_title && airplay_font)
+                    SendMessageW(airplay_title, WM_SETFONT, reinterpret_cast<WPARAM>(airplay_font), TRUE);
+            }
+            if (airplay_title)
+            {
+                RECT area{};
+                GetClientRect(window, &area);
+                SetWindowPos(airplay_title, HWND_TOP, 0, 0, area.right, area.bottom,
+                             loading ? SWP_SHOWWINDOW : SWP_HIDEWINDOW);
+                if (loading) InvalidateRect(airplay_title, nullptr, TRUE);
+            }
+            if (loading)
+            {
+                PostMessageW(window, message_show, 1280, 720);
+            }
+            return 0;
+        }
+        case WM_CTLCOLORSTATIC:
+            if (reinterpret_cast<HWND>(lparam) == airplay_title)
+            {
+                SetTextColor(reinterpret_cast<HDC>(wparam), RGB(255, 255, 255));
+                SetBkColor(reinterpret_cast<HDC>(wparam), RGB(0, 0, 0));
+                return reinterpret_cast<LRESULT>(GetStockObject(BLACK_BRUSH));
+            }
+            break;
         case message_hide:
             end_framing();
             release_remote_input();
@@ -1611,6 +1652,7 @@ namespace uxplay
             }
             return 0;
         case WM_DESTROY:
+            if (airplay_font) { DeleteObject(airplay_font); airplay_font = nullptr; }
             KillTimer(window,effect_timer);shadow.hide();if(shadow.popup){DestroyWindow(shadow.popup);shadow.popup=nullptr;}
             PostQuitMessage(0);
             return 0;
@@ -1622,6 +1664,9 @@ namespace uxplay
             }
             return 0;
         case WM_SIZE:
+            if (airplay_title)
+                SetWindowPos(airplay_title, HWND_TOP, 0, 0, LOWORD(lparam), HIWORD(lparam),
+                             SWP_NOACTIVATE | SWP_NOZORDER);
             update_shadow();
             apply_phone_shape();
             if (wparam != SIZE_MINIMIZED && !detached && callbacks.on_client_resized)
@@ -2198,7 +2243,15 @@ namespace uxplay
     }
 
     void video_window::set_prefer_sdr(bool enabled){impl->prefer_sdr.store(enabled);}
-    void video_window::set_view_mode(int mode){impl->view_mode.store(std::clamp(mode,0,2));}
+    void video_window::set_view_mode(int mode){
+        impl->view_mode.store(std::clamp(mode,0,2));
+        if (mode != 1) set_airplay_loading(false);
+    }
+    void video_window::set_airplay_loading(bool loading){
+        // Mirror sessions never show the AirPlay title.
+        PostMessageW(impl->window,message_airplay_loading,loading ? 1 : 0,0);
+    }
+    bool video_window::airplay_loading() const { return impl->loading_airplay.load(); }
     void video_window::set_phone_frame(int model,phone_frame_style style)
     {
         impl->phone_model.store(model);impl->phone_style.store(style);
@@ -2332,4 +2385,11 @@ namespace uxplay
     {
         return impl->is_fullscreen.load();
     }
+}
+
+// The AirPlay protocol receiver can start URL loading before a decoded frame exists.
+extern "C" void ciao_airplay_loading(int loading)
+{
+    HWND const window = FindWindowW(uxplay::video_window_class_name, nullptr);
+    if (window) PostMessageW(window, WM_APP + 19, loading ? 1 : 0, 0);
 }

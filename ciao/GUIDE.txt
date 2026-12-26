@@ -18,12 +18,17 @@ Connect without a router, resolution, phone frame, sign-in startup and Open log.
 WITHOUT A ROUTER (EXPERIMENTAL)
 Choose Connect without a router, allow the Windows prompt, then Start local
 Wi-Fi. On the iPhone, join the network shown in the connection window using
-its password, then open Control Center > Screen Mirroring > Ciao. Stay on
+the QR code or its password, then open Control Center > Screen Mirroring > Ciao. Stay on
 this Wi-Fi when iOS reports no internet. Keep the connection window open.
 Stop, closing that window, or quitting Ciao ends the network. The PC needs
 a Wi-Fi Direct capable adapter with Wi-Fi on. Turn Windows Mobile hotspot
 off first. No router or internet connection is needed. Setup includes the
-helper; portable users must keep direct_connection.ps1 and .cs beside Ciao.exe.
+helper; portable users must keep direct_connection.ps1, direct_connection.cs
+and wifi_qr_code.cs beside Ciao.exe.
+Ciao reuses the same Wi-Fi name and password under the Windows account used
+for the administrator prompt. Reset Wi-Fi changes both. Join the new network
+on the iPhone after confirming a reset. If startup fails, Copy diagnostics
+copies service states and error codes without the Wi-Fi name or password.
 
 AIRPLAY VIDEO
 Choose AirPlay video in Ciao, then the AirPlay button inside the phone's

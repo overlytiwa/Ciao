@@ -241,6 +241,7 @@ target_link_libraries( uxplay_native PUBLIC
 # Also keep development builds beside the same helper files as installed builds.
 configure_file( ${CMAKE_SOURCE_DIR}/ciao/direct_connection.ps1 ${CMAKE_BINARY_DIR}/direct_connection.ps1 COPYONLY )
 configure_file( ${CMAKE_SOURCE_DIR}/ciao/direct_connection.cs ${CMAKE_BINARY_DIR}/direct_connection.cs COPYONLY )
+configure_file( ${CMAKE_SOURCE_DIR}/ciao/wifi_qr_code.cs ${CMAKE_BINARY_DIR}/wifi_qr_code.cs COPYONLY )
 option( UXPLAY_NATIVE_TESTS "Build the native engine tests" ON )
 if ( UXPLAY_NATIVE_TESTS )
   enable_testing()
