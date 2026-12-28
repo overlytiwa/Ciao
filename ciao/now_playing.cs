@@ -201,11 +201,18 @@ namespace CiaoNowPlaying {
             using(var identity=WindowsIdentity.GetCurrent()) sid=identity.User;
             var security=new MemoryMappedFileSecurity();
             security.SetAccessRuleProtection(true,false);
-            security.AddAccessRule(new AccessRule<MemoryMappedFileRights>(sid,MemoryMappedFileRights.ReadWrite,AccessControlType.Allow));
+            security.AddAccessRule(new AccessRule<MemoryMappedFileRights>(sid,MemoryMappedFileRights.FullControl,AccessControlType.Allow));
             mapping=MemoryMappedFile.CreateNew(@"Local\Tiwa.Ciao.NowPlaying.v1."+sid+suffix,Capacity,
                 MemoryMappedFileAccess.ReadWrite,MemoryMappedFileOptions.None,security,HandleInheritability.None);
-            try { view=mapping.CreateViewAccessor(0,Capacity,MemoryMappedFileAccess.ReadWrite); }
-            catch { mapping.Dispose(); throw; }
+            try {
+                view=mapping.CreateViewAccessor(0,Capacity,MemoryMappedFileAccess.ReadWrite);
+                security.SetAccessRule(new AccessRule<MemoryMappedFileRights>(sid,MemoryMappedFileRights.Read,AccessControlType.Allow));
+                mapping.SetAccessControl(security); // Only the already-open publisher view can write.
+            } catch {
+                if(view!=null) view.Dispose();
+                mapping.Dispose();
+                throw;
+            }
         }
 
         public void Publish(Track track,Bitmap image,string source) {
@@ -975,6 +982,11 @@ namespace CiaoNowPlaying {
                 producer.Publish(new Track {
                     Title="Local display test",Artist="Artist",Album="Album",Position=15,Duration=90,State=MediaPlaybackStatus.Paused
                 },artwork,"airplay");
+                bool denied=false;
+                try {
+                    using(var writable=MemoryMappedFile.OpenExisting(name,MemoryMappedFileRights.Write)) { }
+                } catch(UnauthorizedAccessException) { denied=true; }
+                if(!denied) throw new InvalidOperationException("A wallpaper consumer obtained write access.");
                 using(var mapping=MemoryMappedFile.OpenExisting(name,MemoryMappedFileRights.Read))
                 using(var consumer=mapping.CreateViewAccessor(0,WallpaperFeed.Capacity,MemoryMappedFileAccess.Read)) {
                     int before=consumer.ReadInt32(0);
