@@ -8,9 +8,7 @@ using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.IO.MemoryMappedFiles;
-using System.Linq;
 using System.Runtime.InteropServices;
-using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -189,7 +187,7 @@ namespace CiaoNowPlaying {
 
         public SystemPlayback(IntPtr window) {
             try {
-                var factory=(IDesktopMediaControls)WindowsRuntimeMarshal.GetActivationFactory(typeof(SystemMediaTransportControls));
+                var factory=(IDesktopMediaControls)System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeMarshal.GetActivationFactory(typeof(SystemMediaTransportControls));
                 var controlId=typeof(SystemMediaTransportControls).GUID;
                 controls=factory.GetForWindow(window,ref controlId);
             } catch(Exception) { } // Older or restricted desktop hosts may need the MediaPlayer projection.
@@ -413,7 +411,11 @@ namespace CiaoNowPlaying {
         }
 
         static string Text(byte[] bytes,int offset) {
-            return new string(Encoding.UTF8.GetString(bytes,offset,bytes.Length-offset).Where(ch=>!Char.IsControl(ch)).ToArray()).Trim();
+            var text=new StringBuilder();
+            foreach(char character in Encoding.UTF8.GetString(bytes,offset,bytes.Length-offset)) {
+                if(!Char.IsControl(character)) text.Append(character);
+            }
+            return text.ToString().Trim();
         }
 
         static bool Number(string text,out double result) {
