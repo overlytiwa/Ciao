@@ -2316,7 +2316,7 @@ extern "C" void report_client_request(void *cls, char *deviceid, char * model, c
 }
 
 extern "C" void audio_process (void *cls, raop_ntp_t *ntp, audio_decode_struct *data) {
-    if (use_audio) ciao::now_playing::on_packet();
+    if (use_audio) ciao::now_playing::on_packet(data->rtp_time);
     if (dump_audio) {
         dump_audio_to_file(data->data, data->data_len, (data->data)[0] & 0xf0);
     }

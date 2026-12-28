@@ -8,6 +8,7 @@
 #include "ciao_now_playing_metadata.h"
 #include <algorithm>
 #include <atomic>
+#include <cstdlib>
 #include <filesystem>
 #include <iterator>
 #include <utility>
@@ -37,6 +38,7 @@ namespace ciao::now_playing {
         track_fields fields;
         std::vector<std::uint8_t> art;
         std::int32_t elapsed=-1,duration=-1;
+        std::optional<std::array<std::uint32_t,2>> progress_range;
         std::uint32_t art_revision=0;
         HANDLE child=nullptr,mapping=nullptr;
         shared_track *view=nullptr;
@@ -77,7 +79,7 @@ namespace ciao::now_playing {
             fields={};
             art.clear();
             ++art_revision;
-            elapsed=-1; duration=-1;
+            elapsed=-1; duration=-1; progress_range.reset();
         }
 
         bool start_helper() {
@@ -145,7 +147,7 @@ namespace ciao::now_playing {
 
     void clear() { begin(false); }
 
-    void on_packet() {
+    void on_packet(std::uint32_t rtp_timestamp) {
         if(!playing_session.load(std::memory_order_relaxed)) return;
         auto now=GetTickCount();
         auto previous=last_packet.load(std::memory_order_relaxed);
@@ -153,6 +155,12 @@ namespace ciao::now_playing {
         std::scoped_lock lock{gate};
         if(!playing_session.load(std::memory_order_relaxed)) return;
         last_packet.store(now,std::memory_order_relaxed);
+        if(progress_range) {
+            auto value=timing((*progress_range)[0],rtp_timestamp,(*progress_range)[1]);
+            // The sender's progress report is authoritative after seek. Only
+            // advance from audio timestamps consistent with that report.
+            if(value && std::abs((*value)[0]-elapsed)<30000) elapsed=(*value)[0];
+        }
         publish();
     }
 
@@ -188,6 +196,7 @@ namespace ciao::now_playing {
         std::scoped_lock lock{gate};
         if(!playing_session.load(std::memory_order_relaxed)) return;
         elapsed=(*value)[0]; duration=(*value)[1];
+        progress_range=std::array{start,end};
         publish();
     }
 }
