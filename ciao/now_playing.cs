@@ -1233,8 +1233,9 @@ namespace CiaoNowPlaying {
             SetCurrentProcessExplicitAppUserModelID(AppId);
             Application.EnableVisualStyles();
             using(var window=new NowPlayingWindow(parent,channel))
-            using(var context=new ApplicationContext(window)) {
+            using(var context=new ApplicationContext()) {
                 var handle=window.Handle; // Top-level HWND for the desktop SMTC registration.
+                window.FormClosed+=delegate { context.ExitThread(); };
                 if(showSettings) window.OpenSettings();
                 Application.Run(context);
                 GC.KeepAlive(handle);
@@ -1254,7 +1255,7 @@ namespace CiaoNowPlaying {
             SetCurrentProcessExplicitAppUserModelID(AppId);
             int exit=1;
             using(var window=new Form { Text="Ciao media validation",ShowInTaskbar=false })
-            using(var context=new ApplicationContext(window))
+            using(var context=new ApplicationContext())
             using(var timer=new System.Windows.Forms.Timer { Interval=100 })
             using(var session=new SystemPlayback(window.Handle))
             using(var artwork=new Bitmap(12,12)) {
@@ -1311,7 +1312,7 @@ namespace CiaoNowPlaying {
             string result=null;
             Exception failure=null;
             using(var window=new Form { ShowInTaskbar=false })
-            using(var context=new ApplicationContext(window))
+            using(var context=new ApplicationContext())
             using(var starter=new System.Windows.Forms.Timer { Interval=100 })
             using(var timeout=new System.Windows.Forms.Timer { Interval=20000 }) {
                 var handle=window.Handle;
@@ -1388,12 +1389,15 @@ namespace CiaoNowPlaying {
                             if(worker.HasExited) throw new InvalidOperationException("The installed AirPlay worker exited.");
                             observed=ReadProbeFeed(feed);
                         }
+                        if(observed==null) throw new InvalidOperationException("The installed worker did not publish the AirPlay feed.");
                         worker.Refresh();
-                        if(observed==null || observed.Title!=title || observed.Source!="airplay" ||
-                           observed.PlaybackState!="playing" || observed.PositionSeconds!=12 || observed.DurationSeconds!=85 ||
-                           observed.ArtworkSource!="airplay" || !Artwork.ValidHeader(Convert.FromBase64String(observed.ArtworkPngBase64)) ||
-                           worker.MainWindowHandle!=IntPtr.Zero)
-                            throw new InvalidOperationException("AirPlay did not publish artwork and timing from a hidden worker.");
+                        if(worker.MainWindowHandle!=IntPtr.Zero)
+                            throw new InvalidOperationException("The AirPlay worker opened a visible window.");
+                        if(observed.Title!=title || observed.Source!="airplay" || observed.PlaybackState!="playing" ||
+                           observed.PositionSeconds!=12 || observed.DurationSeconds!=85)
+                            throw new InvalidOperationException("The AirPlay feed did not preserve title, playback state and timeline.");
+                        if(observed.ArtworkSource!="airplay" || !Artwork.ValidHeader(Convert.FromBase64String(observed.ArtworkPngBase64)))
+                            throw new InvalidOperationException("The AirPlay feed did not preserve the matching cover.");
                         writer.Write(4,3);
                         Thread.MemoryBarrier();
                         writer.Write(8,0);
