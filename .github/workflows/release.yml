@@ -15,6 +15,9 @@ jobs:
       version: ${{ steps.package.outputs.version }}
     steps:
       - uses: actions/checkout@v6
+      - name: Validate Now Playing helper
+        shell: powershell
+        run: ./ciao/now_playing.ps1 -ValidateOnly
       - uses: msys2/setup-msys2@v2
         id: msys
         with:

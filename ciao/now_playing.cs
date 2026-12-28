@@ -23,8 +23,24 @@ using Windows.Media;
 using Windows.Media.Control;
 using Windows.Media.Playback;
 using Windows.Storage.Streams;
+using Size=System.Drawing.Size;
 
 namespace CiaoNowPlaying {
+    static class WinRt {
+        // The built-in .NET Framework compiler reads the Windows metadata
+        // directly. Use the WinRT completion handler with those same types.
+        public static Task<T> AsManagedTask<T>(this IAsyncOperation<T> operation) {
+            var completion=new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+            operation.Completed=(completed,status)=> {
+                try {
+                    if(status==AsyncStatus.Canceled) completion.TrySetCanceled();
+                    else completion.TrySetResult(completed.GetResults());
+                } catch(Exception ex) { completion.TrySetException(ex); }
+            };
+            return completion.Task;
+        }
+    }
+
     sealed class Track {
         public string Title="", Artist="", Album="";
         public double Position=-1, Duration=-1, Rate;
@@ -168,7 +184,7 @@ namespace CiaoNowPlaying {
         Bitmap priorArtwork;
         IRandomAccessStream stream;
         MediaPlaybackStatus state=MediaPlaybackStatus.Closed;
-        bool active,canPlay,canPause,canPrevious,canNext;
+        bool active,canPlay,canPause,canPrevious,canNext,updating,disposed;
         public event Action<SystemMediaTransportControlsButton> Command;
 
         public SystemPlayback(IntPtr window) {
@@ -193,26 +209,26 @@ namespace CiaoNowPlaying {
             if(handler!=null) handler(args.Button);
         }
 
-        public void Update(Track track,Bitmap image,bool play,bool pause,bool previous,bool next) {
+        public async Task Update(Track track,Bitmap image,bool play,bool pause,bool previous,bool next) {
+            if(disposed || updating) return;
+            updating=true;
+            try { await UpdateCore(track,image,play,pause,previous,next); }
+            finally { updating=false; }
+        }
+
+        async Task UpdateCore(Track track,Bitmap image,bool play,bool pause,bool previous,bool next) {
             if(track==null || String.IsNullOrWhiteSpace(track.Title)) { Clear(); return; }
             if(!active || title!=track.Title || artist!=track.Artist || album!=track.Album || priorArtwork!=image) {
-                var updater=controls.DisplayUpdater;
-                updater.ClearAll();
-                updater.Type=MediaPlaybackType.Music;
-                updater.MusicProperties.Title=track.Title;
-                updater.MusicProperties.Artist=track.Artist;
-                updater.MusicProperties.AlbumTitle=track.Album;
-                IRandomAccessStream replacement=null;
+                var replacement=image==null?null:await EncodeThumbnail(image);
+                if(disposed) { if(replacement!=null) replacement.Dispose(); return; }
                 try {
-                    if(image!=null) {
-                        var png=new MemoryStream();
-                        try {
-                            image.Save(png,ImageFormat.Png);
-                            png.Position=0;
-                            replacement=png.AsRandomAccessStream();
-                            updater.Thumbnail=RandomAccessStreamReference.CreateFromStream(replacement);
-                        } catch { png.Dispose(); throw; }
-                    }
+                    var updater=controls.DisplayUpdater;
+                    updater.ClearAll();
+                    updater.Type=MediaPlaybackType.Music;
+                    updater.MusicProperties.Title=track.Title;
+                    updater.MusicProperties.Artist=track.Artist;
+                    updater.MusicProperties.AlbumTitle=track.Album;
+                    if(replacement!=null) updater.Thumbnail=RandomAccessStreamReference.CreateFromStream(replacement);
                     updater.Update();
                 } catch { if(replacement!=null) replacement.Dispose(); throw; }
                 if(stream!=null) stream.Dispose();
@@ -238,6 +254,21 @@ namespace CiaoNowPlaying {
             if(!active) { controls.IsEnabled=true; active=true; }
         }
 
+        static async Task<IRandomAccessStream> EncodeThumbnail(Bitmap image) {
+            var destination=new InMemoryRandomAccessStream();
+            try {
+                using(var png=new MemoryStream())
+                using(var writer=new DataWriter(destination.GetOutputStreamAt(0))) {
+                    image.Save(png,ImageFormat.Png);
+                    writer.WriteBytes(png.ToArray());
+                    await writer.StoreAsync().AsManagedTask();
+                    writer.DetachStream().Dispose();
+                }
+                destination.Seek(0);
+                return destination;
+            } catch { destination.Dispose(); throw; }
+        }
+
         public void Clear() {
             if(!active) return;
             controls.IsEnabled=false;
@@ -249,6 +280,7 @@ namespace CiaoNowPlaying {
         }
 
         public void Dispose() {
+            disposed=true;
             try { Clear(); controls.ButtonPressed-=Pressed; }
             finally {
                 if(stream!=null) stream.Dispose();
@@ -277,23 +309,23 @@ namespace CiaoNowPlaying {
         public AmsConnection(Action<Action> post) { this.post=post; }
 
         public static async Task<DeviceInformationCollection> PairedDevices() {
-            return await DeviceInformation.FindAllAsync(BluetoothLEDevice.GetDeviceSelectorFromPairingState(true));
+            return await DeviceInformation.FindAllAsync(BluetoothLEDevice.GetDeviceSelectorFromPairingState(true)).AsManagedTask();
         }
 
         public async Task Open(DeviceInformation selection) {
             if(!selection.Pairing.IsPaired) throw new InvalidOperationException("Pair this iPhone in Windows Bluetooth settings first.");
-            var opened=await BluetoothLEDevice.FromIdAsync(selection.Id);
+            var opened=await BluetoothLEDevice.FromIdAsync(selection.Id).AsManagedTask();
             if(closed) { if(opened!=null) opened.Dispose(); return; }
             if(opened==null) throw new InvalidOperationException("Windows could not open the selected Bluetooth LE device.");
             device=opened;
-            var services=await device.GetGattServicesForUuidAsync(ServiceId,BluetoothCacheMode.Uncached);
+            var services=await device.GetGattServicesForUuidAsync(ServiceId,BluetoothCacheMode.Uncached).AsManagedTask();
             if(closed) { foreach(var stale in services.Services) stale.Dispose(); return; }
             if(services.Status!=GattCommunicationStatus.Success || services.Services.Count==0)
                 throw new InvalidOperationException("The selected device did not expose Apple Media Service. Keep the iPhone nearby, unlock it, and check its Bluetooth pairing.");
             service=services.Services[0];
             for(int index=1; index<services.Services.Count; ++index) services.Services[index].Dispose();
             device.ConnectionStatusChanged+=StatusChanged;
-            var found=await service.GetCharacteristicsAsync(BluetoothCacheMode.Uncached);
+            var found=await service.GetCharacteristicsAsync(BluetoothCacheMode.Uncached).AsManagedTask();
             if(closed) return;
             if(found.Status!=GattCommunicationStatus.Success)
                 throw new InvalidOperationException("Windows could not access Apple Media Service on the selected device.");
@@ -304,7 +336,7 @@ namespace CiaoNowPlaying {
             }
             if(update==null) throw new InvalidOperationException("This iPhone did not expose media updates over Bluetooth.");
             update.ValueChanged+=EntityChanged;
-            Require(await update.WriteClientCharacteristicConfigurationDescriptorAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify));
+            Require(await update.WriteClientCharacteristicConfigurationDescriptorAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify).AsManagedTask());
             if(closed) return;
             await Subscribe(new byte[]{0,1});
             if(closed) return;
@@ -312,13 +344,13 @@ namespace CiaoNowPlaying {
             if(closed || remote==null) return;
             remote.ValueChanged+=CommandsChanged;
             try {
-                var status=await remote.WriteClientCharacteristicConfigurationDescriptorAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify);
+                var status=await remote.WriteClientCharacteristicConfigurationDescriptorAsync(GattClientCharacteristicConfigurationDescriptorValue.Notify).AsManagedTask();
                 if(!closed && status!=GattCommunicationStatus.Success) commands.Clear();
             } catch { if(!closed) commands.Clear(); } // Controls are optional.
         }
 
         async Task Subscribe(byte[] bytes) {
-            var status=await update.WriteValueAsync(Buffer(bytes),GattWriteOption.WriteWithResponse);
+            var status=await update.WriteValueAsync(Buffer(bytes),GattWriteOption.WriteWithResponse).AsManagedTask();
             if(!closed) Require(status);
         }
 
@@ -369,10 +401,10 @@ namespace CiaoNowPlaying {
                 await attributeLock.WaitAsync();
                 try {
                     if(closed || updates[key]!=revision) return;
-                    var status=await attribute.WriteValueAsync(Buffer(new byte[]{entity,index}),GattWriteOption.WriteWithResponse);
+                    var status=await attribute.WriteValueAsync(Buffer(new byte[]{entity,index}),GattWriteOption.WriteWithResponse).AsManagedTask();
                     if(closed || updates[key]!=revision) return;
                     if(status!=GattCommunicationStatus.Success) { Apply(Track,entity,index,""); return; }
-                    var value=await attribute.ReadValueAsync(BluetoothCacheMode.Uncached);
+                    var value=await attribute.ReadValueAsync(BluetoothCacheMode.Uncached).AsManagedTask();
                     if(!closed && updates[key]==revision)
                         Apply(Track,entity,index,value.Status==GattCommunicationStatus.Success?Text(Bytes(value.Value),0):"");
                 } catch { if(!closed && updates[key]==revision) Apply(Track,entity,index,""); }
@@ -426,7 +458,7 @@ namespace CiaoNowPlaying {
                 byte value=commands.Contains(command)?command:(byte)2;
                 var properties=remote.CharacteristicProperties;
                 var option=(properties&GattCharacteristicProperties.Write)!=0?GattWriteOption.WriteWithResponse:GattWriteOption.WriteWithoutResponse;
-                var result=await remote.WriteValueAsync(Buffer(new byte[]{value}),option);
+                var result=await remote.WriteValueAsync(Buffer(new byte[]{value}),option).AsManagedTask();
                 if(!closed) Require(result);
             } finally { commandPending=false; }
         }
@@ -663,7 +695,7 @@ namespace CiaoNowPlaying {
             Display(current);
         }
 
-        void Display(Track current) {
+        async void Display(Track current) {
             bool hasTrack=current!=null && !String.IsNullOrWhiteSpace(current.Title);
             title.Text=hasTrack?current.Title:"No track";
             artist.Text=hasTrack?current.Artist:"";
@@ -688,12 +720,19 @@ namespace CiaoNowPlaying {
                 // Refresh the elapsed time in Windows once per second. Ciao's
                 // own view keeps updating even if the shell session is unavailable.
                 nextTimeline=Stopwatch.GetTimestamp()+Stopwatch.Frequency;
+                var publishing=systemPlayback;
                 try {
-                    if(systemPlayback==null) { systemPlayback=new SystemPlayback(Handle); systemPlayback.Command+=SystemCommand; }
-                    systemPlayback.Update(current,image,play.Enabled,pause.Enabled,previous.Enabled,next.Enabled);
+                    if(publishing==null) {
+                        publishing=new SystemPlayback(Handle);
+                        systemPlayback=publishing;
+                        publishing.Command+=SystemCommand;
+                    }
+                    await publishing.Update(current,image,play.Enabled,pause.Enabled,previous.Enabled,next.Enabled);
                 } catch(Exception) {
-                    publish.Checked=false;
-                    pendingError="Windows media controls are unavailable. Now Playing is still available here.";
+                    if(systemPlayback==publishing) {
+                        publish.Checked=false;
+                        pendingError="Windows media controls are unavailable. Now Playing is still available here.";
+                    }
                 }
             }
             if(pendingError!=null) status.Text=pendingError;
@@ -746,14 +785,14 @@ namespace CiaoNowPlaying {
         static async Task<GlobalSystemMediaTransportControlsSession> FindProbeSession(
             GlobalSystemMediaTransportControlsSessionManager manager,string title) {
             foreach(var session in manager.GetSessions()) {
-                var properties=await session.TryGetMediaPropertiesAsync();
+                var properties=await session.TryGetMediaPropertiesAsync().AsManagedTask();
                 if(properties.Title==title) return session;
             }
             return null;
         }
 
         static async Task<string> CheckSystemSession(IntPtr window) {
-            var manager=await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+            var manager=await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().AsManagedTask();
             string title="Ciao Now Playing validation "+Guid.NewGuid().ToString("N");
             using(var artwork=new Bitmap(12,12))
             using(var session=new SystemPlayback(window)) {
@@ -761,14 +800,14 @@ namespace CiaoNowPlaying {
                     Title=title,Artist="Ciao test artist",Album="Ciao test album",
                     Position=12,Duration=85,State=MediaPlaybackStatus.Paused
                 };
-                session.Update(track,artwork,false,false,false,false);
+                await session.Update(track,artwork,false,false,false,false);
                 GlobalSystemMediaTransportControlsSession observed=null;
                 for(int check=0; check<16 && observed==null; ++check) {
                     await Task.Delay(250);
                     observed=await FindProbeSession(manager,title);
                 }
                 if(observed==null) throw new InvalidOperationException("Windows did not enumerate the Ciao SMTC session.");
-                var media=await observed.TryGetMediaPropertiesAsync();
+                var media=await observed.TryGetMediaPropertiesAsync().AsManagedTask();
                 var timeline=observed.GetTimelineProperties();
                 if(media.Artist!=track.Artist || media.AlbumTitle!=track.Album || media.Thumbnail==null ||
                    observed.GetPlaybackInfo().PlaybackStatus!=GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused ||
