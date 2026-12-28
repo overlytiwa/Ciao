@@ -214,7 +214,8 @@ target_sources( uxplay_native
     src/uxplay_audio_decoder.cpp
     src/uxplay_media_engine.cpp
     src/uxplay_screenshot.cpp
-    src/native_media_bridge.cpp )
+    src/native_media_bridge.cpp
+    src/ciao_now_playing.cpp )
 # the two tables written above (the compiler's own list of included files does
 # not exist before the first build)
 set_property( SOURCE src/uxplay_build_info.cpp APPEND PROPERTY OBJECT_DEPENDS
@@ -242,6 +243,8 @@ target_link_libraries( uxplay_native PUBLIC
 configure_file( ${CMAKE_SOURCE_DIR}/ciao/direct_connection.ps1 ${CMAKE_BINARY_DIR}/direct_connection.ps1 COPYONLY )
 configure_file( ${CMAKE_SOURCE_DIR}/ciao/direct_connection.cs ${CMAKE_BINARY_DIR}/direct_connection.cs COPYONLY )
 configure_file( ${CMAKE_SOURCE_DIR}/ciao/wifi_qr_code.cs ${CMAKE_BINARY_DIR}/wifi_qr_code.cs COPYONLY )
+configure_file( ${CMAKE_SOURCE_DIR}/ciao/now_playing.ps1 ${CMAKE_BINARY_DIR}/now_playing.ps1 COPYONLY )
+configure_file( ${CMAKE_SOURCE_DIR}/ciao/now_playing.cs ${CMAKE_BINARY_DIR}/now_playing.cs COPYONLY )
 option( UXPLAY_NATIVE_TESTS "Build the native engine tests" ON )
 if ( UXPLAY_NATIVE_TESTS )
   enable_testing()
@@ -266,6 +269,9 @@ if ( UXPLAY_NATIVE_TESTS )
       ${CMAKE_SOURCE_DIR}/ciao/tests/test_hls_decode.py $<TARGET_FILE:hls_stream_probe> ${CIAO_TEST_FFMPEG} )
     set_tests_properties( hls_decode_tests PROPERTIES TIMEOUT 100 )
   endif()
+  add_executable( now_playing_metadata_tests tests/now_playing_metadata_tests.cpp )
+  target_include_directories( now_playing_metadata_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include )
+  add_test( NAME now_playing_metadata_tests COMMAND now_playing_metadata_tests )
   add_executable( http_event_tests tests/http_event_tests.c )
   target_include_directories( http_event_tests PRIVATE ${CMAKE_SOURCE_DIR}/lib )
   target_link_libraries( http_event_tests PRIVATE airplay bcrypt )

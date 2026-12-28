@@ -8,8 +8,8 @@
 [Setup]
 AppId={{EFAEF8F5-831E-4A58-AB9D-4A72D6FA963B}
 AppName=Ciao
-AppVersion=1.4.7
-AppVerName=Ciao 1.4.7
+AppVersion=1.5.0
+AppVerName=Ciao 1.5.0
 AppPublisher=Tiwa
 AppPublisherURL=https://github.com/overlytiwa/Ciao
 AppSupportURL=https://github.com/overlytiwa/Ciao/issues
@@ -41,6 +41,8 @@ Source: "{#StageDir}\Ciao.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\direct_connection.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\direct_connection.cs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\wifi_qr_code.cs"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\now_playing.ps1"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\now_playing.cs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\Ciao.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\README.txt"; DestDir: "{app}"; Flags: ignoreversion

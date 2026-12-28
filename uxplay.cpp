@@ -54,6 +54,7 @@
 /* Windows-native media engine (Direct3D 11 + FFmpeg D3D11VA video, WASAPI
  * audio, window, notification area, USB link); see README_AI.md */
 #include "win_native/include/native_media.h"
+#include "win_native/include/ciao_now_playing.h"
 
 
 #include "win_native/include/uxplay_version.h"
@@ -2315,6 +2316,7 @@ extern "C" void report_client_request(void *cls, char *deviceid, char * model, c
 }
 
 extern "C" void audio_process (void *cls, raop_ntp_t *ntp, audio_decode_struct *data) {
+    if (use_audio) ciao::now_playing::on_packet(data->rtp_time);
     if (dump_audio) {
         dump_audio_to_file(data->data, data->data_len, (data->data)[0] & 0xf0);
     }
@@ -2446,6 +2448,7 @@ extern "C" void audio_get_format (void *cls, unsigned char *ct, unsigned short *
         audio_dumpfile = NULL;
     }
     audio_type = type;
+    ciao::now_playing::begin(use_audio && !*usingScreen && (*isMedia || *ct==2));
     
     if (use_audio) {
         bool const alac = (*ct == 2);
@@ -2461,7 +2464,8 @@ extern "C" void audio_get_format (void *cls, unsigned char *ct, unsigned short *
     }
 }
 
-extern "C" void audio_set_coverart(void *cls, const void *buffer, int buflen) {
+extern "C" void audio_set_coverart(void *cls, const void *buffer, int buflen, int64_t rtp_timestamp) {
+    ciao::now_playing::on_artwork(buffer,buflen,rtp_timestamp);
     if (buffer && coverart_filename.length()) {
         write_coverart(coverart_filename.c_str(), buffer, buflen);
         LOGI("coverart size %d written to %s", buflen,  coverart_filename.c_str());
@@ -2470,6 +2474,7 @@ extern "C" void audio_set_coverart(void *cls, const void *buffer, int buflen) {
 
 /* track position reported by the client (ALAC audio, 44.1 kHz RTP clock) */
 extern "C" void audio_set_progress(void *cls, uint32_t *start, uint32_t *curr, uint32_t *end) {
+    ciao::now_playing::on_progress(*start,*curr,*end);
     if (*curr < *start || *curr > *end) {
         return;
     }
@@ -2480,7 +2485,8 @@ extern "C" void audio_set_progress(void *cls, uint32_t *start, uint32_t *curr, u
          position / 60, position % 60, remain / 60, remain % 60, duration / 60, duration % 60);
 }
 
-extern "C" void audio_set_metadata(void *cls, const void *buffer, int buflen) {
+extern "C" void audio_set_metadata(void *cls, const void *buffer, int buflen, int64_t rtp_timestamp) {
+    ciao::now_playing::on_metadata(buffer,buflen,rtp_timestamp);
     char dmap_tag[5] = {0x0};
     const unsigned char *metadata = (const  unsigned char *) buffer;
     int datalen;
@@ -2814,6 +2820,7 @@ static int start_raop_server (unsigned short display[5], unsigned short tcp[3], 
     raop_cbs.audio_get_format = audio_get_format;
     raop_cbs.audio_set_metadata = audio_set_metadata;
     raop_cbs.audio_set_coverart = audio_set_coverart;
+    raop_cbs.audio_stop_coverart_rendering = [](void *) { ciao::now_playing::clear(); };
     raop_cbs.audio_set_progress = audio_set_progress;
     raop_cbs.report_client_request = report_client_request;
     raop_cbs.display_pin = display_pin;

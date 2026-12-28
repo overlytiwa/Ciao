@@ -1,0 +1,37 @@
+﻿# SPDX-License-Identifier: GPL-3.0-or-later
+[CmdletBinding()]
+param([int]$ParentProcessId=0,[string]$Channel,[switch]$ValidateOnly,[switch]$ProbeSystemMedia)
+$ErrorActionPreference='Stop'
+Add-Type -AssemblyName System.Windows.Forms
+try {
+    if($PSVersionTable.PSEdition -eq 'Core') { throw 'Use Windows PowerShell 5.1.' }
+    Add-Type -AssemblyName System.Runtime.WindowsRuntime,Microsoft.CSharp
+    $parameters=New-Object System.CodeDom.Compiler.CompilerParameters
+    $parameters.GenerateInMemory=$true
+    $parameters.TreatWarningsAsErrors=$true
+    $parameters.CompilerOptions='/optimize+'
+    $references=@('System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Runtime.Serialization.dll','System.Security.dll','System.Xml.dll')
+    $references+=@(Get-ChildItem -LiteralPath "$env:SystemRoot\System32\WinMetadata" -Filter '*.winmd' | ForEach-Object FullName)
+    foreach($name in @('System.Runtime','System.Threading.Tasks','System.Runtime.InteropServices.WindowsRuntime','System.Runtime.WindowsRuntime')) {
+        $assembly=[Reflection.Assembly]::LoadWithPartialName($name)
+        if(!$assembly) { throw "Windows component missing: $name" }
+        $references+=$assembly.Location
+    }
+    foreach($reference in $references) { [void]$parameters.ReferencedAssemblies.Add($reference) }
+    $provider=New-Object Microsoft.CSharp.CSharpCodeProvider
+    try { $result=$provider.CompileAssemblyFromSource($parameters,[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'now_playing.cs'))) }
+    finally { $provider.Dispose() }
+    if($result.Errors.Count) { throw (($result.Errors | ForEach-Object { $_.ToString() }) -join "`n") }
+    [void]$result.CompiledAssembly
+    if($ValidateOnly) { [CiaoNowPlaying.Program]::Validate(); exit 0 }
+    if($ProbeSystemMedia) { [CiaoNowPlaying.Program]::ProbeSystemMedia(); exit 0 }
+    if($ParentProcessId -le 0 -or $Channel -notmatch '^Local\\Ciao\.NowPlaying\.\{[0-9A-Fa-f-]{36}\}$') {
+        throw 'Open Now Playing from the Ciao tray menu.'
+    }
+    [CiaoNowPlaying.Program]::Run($ParentProcessId,$Channel)
+} catch {
+    if($ValidateOnly -or $ProbeSystemMedia) { Write-Error $_; exit 1 }
+    [void][Windows.Forms.MessageBox]::Show('Ciao could not start Now Playing. Try opening it again, or reinstall Ciao if the problem continues.',
+        'Ciao Now Playing','OK','Error')
+    exit 1
+}

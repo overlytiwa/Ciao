@@ -53,7 +53,7 @@ export namespace uxplay
     {
         frame_auto, frame_rounded, frame_island, frame_off,
         view_mirror,view_airplay,view_control,pair_wireless,wireless_guide,toggle_sdr_compat,
-        direct_connection,
+        direct_connection,now_playing,
         disconnect,
         refresh_receiver,
         toggle_fullscreen,

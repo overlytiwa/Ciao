@@ -15,6 +15,9 @@ jobs:
       version: ${{ steps.package.outputs.version }}
     steps:
       - uses: actions/checkout@v6
+      - name: Validate Now Playing helper
+        shell: powershell
+        run: ./ciao/now_playing.ps1 -ValidateOnly
       - uses: msys2/setup-msys2@v2
         id: msys
         with:
@@ -88,7 +91,11 @@ jobs:
           if($env:CIAO_THUMBPRINT){$buildOptions.SigningCertificateThumbprint=$env:CIAO_THUMBPRINT}
           ./ciao/Build.ps1 @buildOptions
           if($LASTEXITCODE){throw 'Build failed.'}
-          Get-FileHash dist/Ciao.exe,dist/CiaoSetup.exe,dist/Ciao-source.zip,dist/direct_connection.ps1,dist/direct_connection.cs,dist/wifi_qr_code.cs -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content dist/SHA256SUMS.txt
+          Get-FileHash dist/Ciao.exe,dist/CiaoSetup.exe,dist/Ciao-source.zip,dist/direct_connection.ps1,dist/direct_connection.cs,dist/wifi_qr_code.cs,dist/now_playing.ps1,dist/now_playing.cs -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content dist/SHA256SUMS.txt
+      - name: Probe Windows media session
+        continue-on-error: true
+        shell: powershell
+        run: ./ciao/now_playing.ps1 -ProbeSystemMedia
       - name: Remove signing identity
         if: always() && steps.signing.outputs.thumbprint != ''
         shell: pwsh
@@ -114,13 +121,69 @@ jobs:
           name: test-logs
           path: ci-work/build/**/Testing/Temporary/*.log
           if-no-files-found: ignore
+  installer-smoke:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ciao-Windows-x64
+          path: dist
+      - name: Run the Windows installer and validate the installed helpers
+        shell: pwsh
+        env:
+          CIAO_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          $install=Join-Path $env:RUNNER_TEMP 'Ciao-installed'
+          $log=Join-Path $env:RUNNER_TEMP 'CiaoSetup.log'
+          $setup=Start-Process (Resolve-Path dist/CiaoSetup.exe) -PassThru -ArgumentList @(
+            '/SP-','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$install`"","/LOG=`"$log`"")
+          if (!$setup.WaitForExit(150000) -or $setup.ExitCode -ne 0) {
+            if (Test-Path $log) { Get-Content $log -Tail 70 }
+            throw 'Ciao Setup failed or timed out.'
+          }
+          $receiver=Get-Item (Join-Path $install 'Ciao.exe')
+          if ($receiver.VersionInfo.ProductVersion -ne $env:CIAO_VERSION) { throw 'Installed Ciao version does not match the build.' }
+          $windowsPowerShell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          foreach ($helper in @('direct_connection.ps1','now_playing.ps1')) {
+            & $windowsPowerShell -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $install $helper) -ValidateOnly
+            if ($LASTEXITCODE) { throw "Installed helper validation failed for $helper" }
+          }
+      - name: Exercise the installed receiver command
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $receiver=Join-Path $env:RUNNER_TEMP 'Ciao-installed\Ciao.exe'
+          $until=(Get-Date).AddSeconds(15)
+          do {
+            $result=Start-Process $receiver -ArgumentList '--refresh' -PassThru -Wait
+            if ($result.ExitCode -eq 0) {
+              Write-Output 'PASS: installed Ciao receiver accepted its refresh command.'
+              exit 0
+            }
+            Start-Sleep -Seconds 1
+          } while ((Get-Date) -lt $until)
+          throw 'The installed receiver did not accept its refresh command on this runner.'
+      - name: Uninstall the smoke-test copy
+        if: always()
+        shell: pwsh
+        run: |
+          $uninstaller=Join-Path $env:RUNNER_TEMP 'Ciao-installed\unins000.exe'
+          if (Test-Path $uninstaller) {
+            $cleanup=Start-Process $uninstaller -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru
+            if (!$cleanup.WaitForExit(60000) -or $cleanup.ExitCode -ne 0) { throw 'Smoke-test uninstall failed or timed out.' }
+          }
   release:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: build
+    needs: [build, installer-smoke]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: Ciao-Windows-x64
@@ -136,8 +199,23 @@ jobs:
             echo "Release $tag already exists; keeping its published files."
             exit 0
           fi
-          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
-            gh release create "$tag" dist/* --verify-tag --generate-notes --title "Ciao $RELEASE_VERSION"
-          else
-            gh release create "$tag" dist/* --target "$GITHUB_SHA" --generate-notes --title "Ciao $RELEASE_VERSION"
+          notes_flags=(--generate-notes)
+          channel_flags=()
+          heading=$(awk -v prefix="## $RELEASE_VERSION " 'index($0,prefix)==1 {print; exit}' CHANGELOG.md)
+          if [[ -n "$heading" ]]; then
+            awk -v title="$heading" '$0==title {in_section=1; next} in_section && /^## / {exit} in_section {print}' \
+              CHANGELOG.md > "$RUNNER_TEMP/ciao-release-notes.md"
+            if grep -q '[^[:space:]]' "$RUNNER_TEMP/ciao-release-notes.md"; then
+              notes_flags=(--notes-file "$RUNNER_TEMP/ciao-release-notes.md")
+            fi
+            if [[ "$heading" == "## $RELEASE_VERSION (preview) - "* ]]; then
+              channel_flags=(--prerelease --latest=false)
+            fi
           fi
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            ref_flags=(--verify-tag)
+          else
+            ref_flags=(--target "$GITHUB_SHA")
+          fi
+          gh release create "$tag" dist/* "${ref_flags[@]}" "${notes_flags[@]}" "${channel_flags[@]}" \
+            --title "Ciao $RELEASE_VERSION"
