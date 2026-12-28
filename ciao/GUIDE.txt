@@ -31,17 +31,14 @@ on the iPhone after confirming a reset. If startup fails, Copy diagnostics
 copies service states and error codes without the Wi-Fi name or password.
 
 NOW PLAYING
-From Ciao's tray menu, select Now Playing.
-- Play audio through Ciao: select Ciao in the iPhone's AirPlay audio output
-  menu. Ciao shows track info, artwork and progress that the app sends.
-- Keep audio on iPhone: pair the phone in Windows Bluetooth settings, select
-  it in Ciao and click Connect. This needs Apple Media Service over Bluetooth
-  LE. The phone offers track details and supported controls. To reuse covers
-  from earlier AirPlay playback, enable Save AirPlay covers on this PC for
-  Bluetooth. Ciao labels a reused cover as a metadata match. Incomplete or
-  conflicting matches show a placeholder. Turn the option off to clear it.
-- Share with Windows media controls and local wallpapers publishes Ciao's
-  track from the selected source. Disconnect or close Now Playing to clear it. Use the iPhone's audio output menu to end AirPlay audio.
+Select Ciao in the iPhone's AirPlay audio picker. Windows and local wallpaper
+sharing run in the background when enabled. Artwork appears when the sender
+supplies a matching cover. Windows Stop disconnects AirPlay. Play, pause and
+skip stay on the iPhone.
+Open Playback settings from Ciao's tray to change sharing or copy diagnostics.
+To keep audio on the iPhone, pair in Windows Bluetooth settings and choose the
+phone explicitly in Ciao. Saved AirPlay covers are optional and labeled as
+metadata matches. Turning off saved covers clears the cache.
 
 AIRPLAY VIDEO
 Choose AirPlay video in Ciao, then the AirPlay button inside the phone's

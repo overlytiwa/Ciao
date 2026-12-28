@@ -8,8 +8,8 @@
 [Setup]
 AppId={{EFAEF8F5-831E-4A58-AB9D-4A72D6FA963B}
 AppName=Ciao
-AppVersion=1.5.0
-AppVerName=Ciao 1.5.0
+AppVersion=1.5.1
+AppVerName=Ciao 1.5.1
 AppPublisher=Tiwa
 AppPublisherURL=https://github.com/overlytiwa/Ciao
 AppSupportURL=https://github.com/overlytiwa/Ciao/issues
@@ -43,6 +43,7 @@ Source: "{#StageDir}\direct_connection.cs"; DestDir: "{app}"; Flags: ignoreversi
 Source: "{#StageDir}\wifi_qr_code.cs"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\now_playing.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\now_playing.cs"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#StageDir}\CiaoNowPlaying.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\Ciao.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\LICENSES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#StageDir}\README.txt"; DestDir: "{app}"; Flags: ignoreversion
@@ -56,7 +57,7 @@ Source: "{#StageDir}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversio
 Source: "{#StageDir}\Ciao-source.zip"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\Ciao"; Filename: "{app}\Ciao.exe"
+Name: "{group}\Ciao"; Filename: "{app}\Ciao.exe"; AppUserModelID: "Tiwa.Ciao.NowPlaying"
 Name: "{group}\Ciao licences"; Filename: "{app}\LICENSES.txt"
 Name: "{group}\Ciao guide"; Filename: "{app}\GUIDE.txt"
 Name: "{group}\Wi-Fi control guide"; Filename: "{app}\WIFI-CONTROL.txt"

@@ -1046,7 +1046,7 @@ raop_handler_setup(raop_conn_t *conn,
                         usingScreen = false;
                     }
 
-                    raop->callbacks.audio_get_format(raop->callbacks.cls, &ct, &spf, &usingScreen, &isMedia, &audioFormat);
+                    raop->callbacks.audio_get_format(raop->callbacks.cls, conn->raop_ntp, &ct, &spf, &usingScreen, &isMedia, &audioFormat);
                 }
 
                 if (conn->raop_rtp) {
@@ -1141,7 +1141,27 @@ raop_handler_get_parameter(raop_conn_t *conn,
     }
 }
 
-// The sender uses the same RTP timestamp in the track and cover-art requests.
+static bool
+raop_content_type_is(const char *header, const char *type)
+{
+    size_t length = strlen(type);
+    if (strncasecmp(header, type, length)) return false;
+    header += length;
+    while (*header == ' ' || *header == '\t') ++header;
+    return !*header || *header == ';';
+}
+
+static int64_t
+raop_request_sequence(http_request_t *request)
+{
+    const char *number = http_request_get_header(request, "CSeq");
+    if (!number || *number < '0' || *number > '9') return -1;
+    char *end = NULL;
+    unsigned long long value = strtoull(number, &end, 10);
+    return value <= UINT32_MAX && !*end ? (int64_t)value : -1;
+}
+
+// When supplied, track and cover requests share an RTP timestamp.
 static int64_t
 raop_metadata_timestamp(http_request_t *request)
 {
@@ -1198,21 +1218,105 @@ raop_handler_set_parameter(raop_conn_t *conn,
             }
             free(datastr);
         }
-    } else if (!strcmp(content_type, "image/jpeg") || !strcmp(content_type, "image/png")) {
-        logger_log(raop->logger, LOGGER_DEBUG, "Got image data of %d bytes", datalen);
+    } else if (!strncasecmp(content_type, "image/", 6) ||
+               (raop_content_type_is(content_type, "application/octet-stream") && data && datalen >= 8 &&
+                (!memcmp(data, "\xff\xd8\xff", 3) || !memcmp(data, "\x89PNG\r\n\x1a\n", 8)))) {
         if (conn->raop_rtp) {
-            raop_rtp_set_coverart(conn->raop_rtp, data, datalen, raop_metadata_timestamp(request));
-        } else {
-            logger_log(raop->logger, LOGGER_WARNING, "RAOP not initialized at SET_PARAMETER coverart");
+            int cover_size = datalen > 6 * 1024 * 1024 ? -1 : datalen;
+            raop_rtp_set_coverart(conn->raop_rtp, data, cover_size, raop_metadata_timestamp(request), raop_request_sequence(request));
         }
-    } else if (!strcmp(content_type, "application/x-dmap-tagged")) {
+    } else if (raop_content_type_is(content_type, "application/x-dmap-tagged")) {
         logger_log(raop->logger, LOGGER_DEBUG, "Got metadata of %d bytes", datalen);
         if (conn->raop_rtp) {
-            raop_rtp_set_metadata(conn->raop_rtp, data, datalen, raop_metadata_timestamp(request));
+            raop_rtp_set_metadata(conn->raop_rtp, data, datalen, raop_metadata_timestamp(request), raop_request_sequence(request));
         } else {
             logger_log(raop->logger, LOGGER_WARNING, "RAOP not initialized at SET_PARAMETER metadata");
         }
     }
+}
+
+static const char *
+raop_now_playing_text(plist_t dict, const char *key)
+{
+    uint64_t length = 0;
+    plist_t node = plist_dict_get_item(dict, key);
+    if (!PLIST_IS_STRING(node)) return NULL;
+    const char *text = plist_get_string_ptr(node, &length);
+    return text && length < 1024 ? text : NULL;
+}
+
+static double
+raop_now_playing_number(plist_t dict, const char *key)
+{
+    plist_t node = plist_dict_get_item(dict, key);
+    if (PLIST_IS_REAL(node)) {
+        double value = -1;
+        plist_get_real_val(node, &value);
+        return value;
+    }
+    if (PLIST_IS_UINT(node)) {
+        uint64_t value = 0;
+        plist_get_uint_val(node, &value);
+        return (double)value;
+    }
+    return -1;
+}
+
+static void
+raop_handler_now_playing(raop_conn_t *conn, http_request_t *request,
+                         http_response_t *response, char **response_data, int *response_datalen)
+{
+    if (!conn->raop_rtp || !raop_rtp_is_running(conn->raop_rtp) ||
+        !conn->raop->callbacks.audio_now_playing) return;
+    int size = 0;
+    const char *bytes = http_request_get_data(request, &size);
+    if (!bytes || size < 8 || size > 7 * 1024 * 1024 || memcmp(bytes, "bplist00", 8)) return;
+    plist_t packet = NULL;
+    plist_from_bin(bytes, (uint32_t)size, &packet);
+    if (!PLIST_IS_DICT(packet)) { plist_free(packet); return; }
+
+    const char *command = raop_now_playing_text(packet, "type");
+    plist_t params = plist_dict_get_item(packet, "params");
+    if (!command || !PLIST_IS_DICT(params)) { plist_free(packet); return; }
+    raop_now_playing_t update = {0};
+    update.elapsed = update.duration = update.rate = -1;
+    update.request_sequence = raop_request_sequence(request);
+
+    if (!strcmp(command, "updateMRNowPlayingInfo")) {
+        const char *type = raop_now_playing_text(params, "type");
+        plist_t info = plist_dict_get_item(params, "params");
+        if (type && !strcmp(type, "npi-text") && PLIST_IS_DICT(info)) {
+            const char *merge = raop_now_playing_text(params, "mergePolicy");
+            update.replace = merge && !strcmp(merge, "replace");
+            update.text[0] = raop_now_playing_text(info, "kMRMediaRemoteNowPlayingInfoTitle");
+            update.text[1] = raop_now_playing_text(info, "kMRMediaRemoteNowPlayingInfoArtist");
+            update.text[2] = raop_now_playing_text(info, "kMRMediaRemoteNowPlayingInfoAlbum");
+            const char *identifier_key = "kMRMediaRemoteNowPlayingInfoUniqueIdentifier";
+            update.identifier = raop_now_playing_text(info, identifier_key);
+            char identifier[24];
+            plist_t identifier_node = plist_dict_get_item(info, identifier_key);
+            if (!update.identifier && PLIST_IS_UINT(identifier_node)) {
+                uint64_t value = 0;
+                plist_get_uint_val(identifier_node, &value);
+                snprintf(identifier, sizeof(identifier), "%" PRIu64, value);
+                update.identifier = identifier;
+            }
+            update.elapsed = raop_now_playing_number(info, "kMRMediaRemoteNowPlayingInfoElapsedTime");
+            update.duration = raop_now_playing_number(info, "kMRMediaRemoteNowPlayingInfoDuration");
+            update.rate = raop_now_playing_number(info, "kMRMediaRemoteNowPlayingInfoPlaybackRate");
+            plist_t item = plist_dict_get_item(info, "kMRMediaRemoteNowPlayingInfoArtworkData");
+            update.has_artwork = item != NULL;
+            if (PLIST_IS_DATA(item)) update.artwork = plist_get_data_ptr(item, &update.artwork_size);
+            conn->raop->callbacks.audio_now_playing(conn->raop->callbacks.cls, conn->raop_ntp, &update);
+        }
+    } else if (!strcmp(command, "updateMRPlaybackState")) {
+        double state = raop_now_playing_number(params, "mrPlaybackState");
+        if (state == 1 || state == 2 || state == 3) {
+            update.state = (int)state;
+            conn->raop->callbacks.audio_now_playing(conn->raop->callbacks.cls, conn->raop_ntp, &update);
+        }
+    }
+    plist_free(packet);
 }
 
 static void

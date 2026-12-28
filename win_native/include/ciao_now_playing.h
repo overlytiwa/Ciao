@@ -4,10 +4,13 @@
 
 namespace ciao::now_playing {
     void open_window(void *parent);
-    void begin(bool audio_only);
+    void begin(const void *session,bool audio_only);
     void clear();
-    void on_packet(std::uint32_t rtp_timestamp);
-    void on_metadata(const void *data,int size,std::int64_t rtp_timestamp);
-    void on_artwork(const void *data,int size,std::int64_t rtp_timestamp);
-    void on_progress(std::uint32_t start,std::uint32_t position,std::uint32_t end);
+    void end(const void *session);
+    void on_packet(const void *session,std::uint32_t rtp_timestamp);
+    void on_metadata(const void *session,const void *data,int size,std::int64_t time,std::int64_t sequence);
+    void on_artwork(const void *session,const void *data,int size,std::int64_t time,std::int64_t sequence);
+    void on_progress(const void *session,std::uint32_t start,std::uint32_t position,std::uint32_t end);
+    void on_now_playing(const void *session,const char *const text[3],const char *id,const void *image,
+                        std::uint64_t length,bool has_artwork,bool replace,double position,double duration,double rate,int state,std::int64_t sequence);
 }

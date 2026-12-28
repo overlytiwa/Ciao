@@ -27,8 +27,8 @@
 
 #define UXPLAY_VERSION_MAJOR 1
 #define UXPLAY_VERSION_MINOR 5
-#define UXPLAY_VERSION_PATCH 0
-#define UXPLAY_VERSION_TEXT "1.5.0"
+#define UXPLAY_VERSION_PATCH 1
+#define UXPLAY_VERSION_TEXT "1.5.1"
 /* the day this version was published (ISO 8601), shown in "About" */
 #define UXPLAY_RELEASE_DATE "2026-12-28"
 #define UXPLAY_CORE_VERSION "1.74"

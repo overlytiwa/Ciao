@@ -91,11 +91,7 @@ jobs:
           if($env:CIAO_THUMBPRINT){$buildOptions.SigningCertificateThumbprint=$env:CIAO_THUMBPRINT}
           ./ciao/Build.ps1 @buildOptions
           if($LASTEXITCODE){throw 'Build failed.'}
-          Get-FileHash dist/Ciao.exe,dist/CiaoSetup.exe,dist/Ciao-source.zip,dist/direct_connection.ps1,dist/direct_connection.cs,dist/wifi_qr_code.cs,dist/now_playing.ps1,dist/now_playing.cs -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content dist/SHA256SUMS.txt
-      - name: Probe Windows media session
-        continue-on-error: true
-        shell: powershell
-        run: ./ciao/now_playing.ps1 -ProbeSystemMedia
+          Get-FileHash dist/Ciao.exe,dist/CiaoSetup.exe,dist/Ciao-source.zip,dist/direct_connection.ps1,dist/direct_connection.cs,dist/wifi_qr_code.cs,dist/now_playing.ps1,dist/now_playing.cs,dist/CiaoNowPlaying.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash.ToLower())  $([IO.Path]::GetFileName($_.Path))" } | Set-Content dist/SHA256SUMS.txt
       - name: Remove signing identity
         if: always() && steps.signing.outputs.thumbprint != ''
         shell: pwsh
@@ -150,6 +146,19 @@ jobs:
             & $windowsPowerShell -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $install $helper) -ValidateOnly
             if ($LASTEXITCODE) { throw "Installed helper validation failed for $helper" }
           }
+          $worker=Start-Process (Join-Path $install 'CiaoNowPlaying.exe') -ArgumentList '-ValidateOnly' -Wait -PassThru
+          if ($worker.ExitCode -ne 0) { throw 'Installed Now Playing executable validation failed.' }
+      - name: Validate automatic AirPlay publishing
+        shell: powershell
+        run: |
+          $install=Join-Path $env:RUNNER_TEMP 'Ciao-installed'
+          & (Join-Path $install 'now_playing.ps1') -ProbeAirPlayBackground
+      - name: Probe the installed background media session
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $install=Join-Path $env:RUNNER_TEMP 'Ciao-installed'
+          & (Join-Path $install 'now_playing.ps1') -ProbeSystemMedia
       - name: Exercise the installed receiver command
         continue-on-error: true
         shell: pwsh

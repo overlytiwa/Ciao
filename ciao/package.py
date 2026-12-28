@@ -17,6 +17,8 @@ system={'advapi32.dll','avrt.dll','bcrypt.dll','cfgmgr32.dll','comctl32.dll','cr
 unknown=[i for i in imports if i.lower() not in system and not i.lower().startswith(('api-ms-win-','ext-ms-win-'))]
 if unknown:raise SystemExit(f'Unexpected runtime dependency: {unknown}')
 shutil.copy2(stage/'Ciao.exe',dist/'Ciao.exe')
+shutil.copy2(work/'CiaoNowPlaying.exe',stage/'CiaoNowPlaying.exe')
+shutil.copy2(stage/'CiaoNowPlaying.exe',dist/'CiaoNowPlaying.exe')
 for name in ['direct_connection.ps1','direct_connection.cs','wifi_qr_code.cs','now_playing.ps1','now_playing.cs']:
     shutil.copy2(root/'ciao'/name,stage/name)
     shutil.copy2(root/'ciao'/name,dist/name)

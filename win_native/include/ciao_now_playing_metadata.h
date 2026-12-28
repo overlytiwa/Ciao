@@ -11,7 +11,7 @@
 
 namespace ciao::now_playing {
     constexpr std::size_t text_capacity=1024;
-    constexpr std::uint32_t art_capacity=2*1024*1024;
+    constexpr std::uint32_t art_capacity=6*1024*1024;
     using track_fields=std::array<std::string,3>; // title, artist, album
 
     inline std::uint32_t dmap_size(std::span<const std::uint8_t> field) {
@@ -42,8 +42,21 @@ namespace ciao::now_playing {
         return fields;
     }
 
-    inline bool same_artwork_track(std::int64_t track_timestamp,std::int64_t artwork_timestamp) {
-        return track_timestamp>=0 && track_timestamp==artwork_timestamp;
+    enum class artwork_source : std::uint32_t { none, rtp, adjacent, inline_track };
+    struct artwork_stamp { std::int64_t time=-1, sequence=-1; };
+
+    inline artwork_source match_artwork(artwork_stamp track,artwork_stamp art) {
+        if(track.time>=0 && art.time>=0)
+            return track.time==art.time ? artwork_source::rtp : artwork_source::none;
+        if(track.sequence>=0 && art.sequence>track.sequence && art.sequence-track.sequence==1)
+            return artwork_source::adjacent;
+        return artwork_source::none;
+    }
+
+    // An artwork-only update needs the source's track identifier. Complete
+    // metadata and explicit replacement messages can bind an inline cover.
+    inline bool accepts_inline_cover(bool same_id,bool changed_title,bool complete,bool replace,bool titled) {
+        return (same_id && !changed_title) || complete || (replace && titled);
     }
 
     // Unsigned subtraction preserves elapsed time when the 44.1 kHz RTP clock wraps.
