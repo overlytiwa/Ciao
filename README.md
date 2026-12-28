@@ -123,8 +123,16 @@ This is separate from Screen Mirroring. Choose how the iPhone should play audio.
   click **Connect**. On the iPhone, choose **iPhone** as its audio output.
   This mode needs Apple Media Service on the selected device. It can show
   playback status, position and track details, and offers controls supported
-  by the active iPhone app. Apple Media Service lacks artwork, so Ciao shows a
-  placeholder. Ciao does not send track names to an artwork lookup service.
+  by the active iPhone app. Apple Media Service does not supply artwork.
+
+To show previously received covers in Bluetooth mode, enable **Save AirPlay
+covers on this PC for Bluetooth**, then play tracks through Ciao over AirPlay.
+Ciao can reuse a cover when the Bluetooth title, artist and album match the
+saved track and the duration is within one second. It labels that cover
+**Saved · metadata match** because Bluetooth cannot verify the release
+identity. Missing or conflicting matches show the placeholder. The cache is
+off by default, encrypted for the current Windows user and holds up to twelve
+records. Turn the option off to delete them. Matching stays on the PC.
 
 Check **Share with Windows media controls and local wallpapers** to publish
 Ciao’s own media session while a track is available. A wallpaper can enumerate

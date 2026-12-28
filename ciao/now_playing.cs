@@ -13,6 +13,7 @@ using System.Text;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Security.AccessControl;
+using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
@@ -173,6 +174,139 @@ namespace CiaoNowPlaying {
     }
 
     [DataContract]
+    sealed class RememberedCover {
+        [DataMember] public string TrackKey;
+        [DataMember] public double Duration;
+        [DataMember] public string PngBase64; // Null records conflicting source covers.
+    }
+
+    sealed class CoverCache {
+        const int MaxEntries=12,MaxCoverBytes=640*1024,MaxFileBytes=12*1024*1024;
+        readonly string path;
+        readonly DataContractJsonSerializer serializer=new DataContractJsonSerializer(typeof(List<RememberedCover>));
+        List<RememberedCover> entries=new List<RememberedCover>();
+        DateTime lastWrite;
+        public bool Enabled { get { return File.Exists(path); } }
+
+        public CoverCache(string path) { this.path=path; }
+
+        static bool Complete(string value) {
+            return !String.IsNullOrWhiteSpace(value) && value.Length<=1024;
+        }
+
+        internal static string Key(Track track) {
+            if(track==null || track.Duration<=0 || track.Duration>43200 || Double.IsNaN(track.Duration) ||
+               !Complete(track.Title) || !Complete(track.Artist) || !Complete(track.Album)) return null;
+            var key=new StringBuilder();
+            foreach(string field in new[]{track.Title,track.Artist,track.Album}) {
+                string value=field.Trim().Normalize(NormalizationForm.FormC);
+                key.Append(value.Length).Append(':').Append(value);
+            }
+            return key.ToString();
+        }
+
+        internal static bool MatchingDuration(double left,double right) { return Math.Abs(left-right)<=1; }
+
+        void Reload() {
+            if(!Enabled) { entries.Clear(); lastWrite=DateTime.MinValue; return; }
+            var timestamp=File.GetLastWriteTimeUtc(path);
+            if(timestamp==lastWrite) return;
+            long size=new FileInfo(path).Length;
+            if(size<=0 || size>MaxFileBytes) throw new InvalidDataException("Cover cache size is invalid.");
+            var encrypted=File.ReadAllBytes(path);
+            if(encrypted.Length>MaxFileBytes) throw new InvalidDataException("Cover cache size is invalid.");
+            byte[] clear=ProtectedData.Unprotect(encrypted,null,DataProtectionScope.CurrentUser);
+            try {
+                using(var stream=new MemoryStream(clear,false))
+                    entries=(List<RememberedCover>)serializer.ReadObject(stream);
+                if(entries==null || entries.Count>MaxEntries)
+                    throw new InvalidDataException("Cover cache entries are invalid.");
+                lastWrite=timestamp;
+            } finally { Array.Clear(clear,0,clear.Length); }
+        }
+
+        void Write() {
+            byte[] clear;
+            using(var stream=new MemoryStream()) {
+                serializer.WriteObject(stream,entries);
+                clear=stream.ToArray();
+            }
+            byte[] encrypted;
+            try { encrypted=ProtectedData.Protect(clear,null,DataProtectionScope.CurrentUser); }
+            finally { Array.Clear(clear,0,clear.Length); }
+            if(encrypted.Length>MaxFileBytes) throw new InvalidDataException("Cover cache size is invalid.");
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            string staging=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+            try {
+                using(var file=new FileStream(staging,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                    file.Write(encrypted,0,encrypted.Length);
+                if(Enabled) File.Replace(staging,path,null);
+                else File.Move(staging,path);
+                lastWrite=File.GetLastWriteTimeUtc(path);
+            } finally { if(File.Exists(staging)) File.Delete(staging); }
+        }
+
+        void Change(Action change) {
+            SecurityIdentifier sid;
+            using(var identity=WindowsIdentity.GetCurrent()) sid=identity.User;
+            using(var mutex=new Mutex(false,@"Global\Tiwa.Ciao.CoverCache.v1."+sid.Value)) {
+                try {
+                    if(!mutex.WaitOne(250)) throw new IOException("Cover cache is busy.");
+                } catch(AbandonedMutexException) { }
+                try {
+                    change();
+                } finally { mutex.ReleaseMutex(); }
+            }
+        }
+
+        public void SetEnabled(bool enabled) {
+            Change(delegate {
+                if(enabled) {
+                    if(!Enabled) { entries.Clear(); Write(); }
+                } else {
+                    File.Delete(path);
+                    entries.Clear(); lastWrite=DateTime.MinValue;
+                }
+            });
+        }
+
+        public void Remember(string key,double duration,Bitmap source) {
+            if(key==null || source==null || !Enabled) return;
+            string png;
+            using(var stream=new MemoryStream()) {
+                source.Save(stream,ImageFormat.Png);
+                if(stream.Length>MaxCoverBytes) return;
+                png=Convert.ToBase64String(stream.ToArray());
+            }
+            Change(delegate {
+                if(!Enabled) return;
+                lastWrite=DateTime.MinValue;
+                Reload();
+                var existing=entries.Find(item=>item!=null && item.TrackKey==key);
+                if(existing!=null) {
+                    if(existing.PngBase64==null) return;
+                    if(existing.PngBase64==png && MatchingDuration(existing.Duration,duration)) return;
+                    existing.PngBase64=null;
+                } else {
+                    entries.Add(new RememberedCover {TrackKey=key,Duration=duration,PngBase64=png});
+                    if(entries.Count>MaxEntries) entries.RemoveAt(0);
+                }
+                Write();
+            });
+        }
+
+        public byte[] Match(string key,double duration) {
+            if(key==null || !Enabled) return null;
+            Reload();
+            var entry=entries.Find(item=>item!=null && item.TrackKey==key);
+            if(entry==null || entry.PngBase64==null || !MatchingDuration(entry.Duration,duration)) return null;
+            if(entry.PngBase64.Length>((MaxCoverBytes+2)/3)*4) return null;
+            byte[] data=Convert.FromBase64String(entry.PngBase64);
+            return Artwork.ValidHeader(data)?data:null;
+        }
+    }
+
+    [DataContract]
     sealed class WallpaperTrack {
         [DataMember(Name="version")] public int Version=1;
         [DataMember(Name="source")] public string Source;
@@ -184,6 +318,7 @@ namespace CiaoNowPlaying {
         [DataMember(Name="durationSeconds")] public double? DurationSeconds;
         [DataMember(Name="observedAtUnixMs")] public long ObservedAtUnixMs;
         [DataMember(Name="artworkPngBase64")] public string ArtworkPngBase64;
+        [DataMember(Name="artworkSource",EmitDefaultValue=false)] public string ArtworkSource;
     }
 
     sealed class WallpaperFeed : IDisposable {
@@ -215,7 +350,7 @@ namespace CiaoNowPlaying {
             }
         }
 
-        public void Publish(Track track,Bitmap image,string source) {
+        public void Publish(Track track,Bitmap image,string source,string artworkSource) {
             if(lastImage!=image) {
                 thumbnail=null;
                 if(image!=null) using(var png=new MemoryStream()) {
@@ -232,7 +367,7 @@ namespace CiaoNowPlaying {
                 PlaybackState=track.State==MediaPlaybackStatus.Playing?"playing":
                     track.State==MediaPlaybackStatus.Paused?"paused":"unknown",
                 ObservedAtUnixMs=(long)(DateTime.UtcNow-UnixEpoch).TotalMilliseconds,
-                ArtworkPngBase64=thumbnail
+                ArtworkPngBase64=thumbnail,ArtworkSource=thumbnail!=null?artworkSource:null
             };
             byte[] bytes;
             using(var output=new MemoryStream()) {
@@ -580,7 +715,15 @@ namespace CiaoNowPlaying {
         readonly Button airplay=new Button(), bluetooth=new Button(), connect=new Button(), disconnect=new Button();
         readonly Button play=new Button(), pause=new Button(), previous=new Button(), next=new Button();
         readonly ComboBox devices=new ComboBox();
-        readonly CheckBox publish=new CheckBox();
+        readonly CheckBox publish=new CheckBox(),rememberCover=new CheckBox();
+        readonly Label coverSource=new Label();
+        readonly CoverCache coverCache=new CoverCache(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Ciao","NowPlayingCovers.v1"));
+        byte[] lastSavedAirPlayCover,matchedCover;
+        string lastSavedKey,matchKey;
+        double lastSavedDuration,matchDuration;
+        long matchSince;
+        bool matched,updatingCoverOption;
         readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
         AirPlayReader reader;
         AmsConnection ams;
@@ -598,7 +741,7 @@ namespace CiaoNowPlaying {
         public NowPlayingWindow(int parentId,string channel) {
             this.channel=channel;
             parent=Process.GetProcessById(parentId);
-            Text="Ciao Now Playing"; ClientSize=new Size(640,440);
+            Text="Ciao Now Playing"; ClientSize=new Size(640,470);
             StartPosition=FormStartPosition.CenterScreen; AutoScaleMode=AutoScaleMode.Font;
             FormBorderStyle=FormBorderStyle.FixedDialog; MaximizeBox=false;
             BackColor=Color.FromArgb(25,24,30); ForeColor=Color.White;
@@ -627,7 +770,25 @@ namespace CiaoNowPlaying {
             AddButton(pause,"Pause",322,373,139);
             AddButton(next,"Next",471,373,144);
             publish.SetBounds(24,411,590,26); publish.Text="Share with Windows media controls and local wallpapers";
-            Controls.AddRange(new Control[]{heading,devices,status,cover,placeholder,title,artist,album,time,publish});
+            coverSource.SetBounds(24,356,152,18);
+            coverSource.Font=new Font("Segoe UI",8);
+            coverSource.ForeColor=muted; coverSource.AutoEllipsis=true;
+            rememberCover.SetBounds(24,439,590,26);
+            rememberCover.Text="Save AirPlay covers on this PC for Bluetooth (turn off to forget)";
+            rememberCover.Checked=coverCache.Enabled;
+            rememberCover.CheckedChanged+=delegate {
+                if(updatingCoverOption) return;
+                try { coverCache.SetEnabled(rememberCover.Checked); pendingError=null; }
+                catch(Exception) {
+                    updatingCoverOption=true;
+                    rememberCover.Checked=coverCache.Enabled;
+                    updatingCoverOption=false;
+                    pendingError="Ciao could not change the saved covers setting.";
+                }
+                ResetCoverLookup();
+                Tick();
+            };
+            Controls.AddRange(new Control[]{heading,devices,status,cover,placeholder,title,artist,album,time,publish,coverSource,rememberCover});
             airplay.Click+=delegate { ChooseAirPlay(); };
             bluetooth.Click+=async delegate { await ChooseBluetooth(); };
             connect.Click+=async delegate { await Connect(); };
@@ -672,6 +833,7 @@ namespace CiaoNowPlaying {
 
         void EndSource() {
             ++generation;
+            ResetCoverLookup();
             connected=false; pendingError=null;
             var previousConnection=ams;
             ams=null;
@@ -792,13 +954,38 @@ namespace CiaoNowPlaying {
             Display(current);
         }
 
+        void ResetCoverLookup() {
+            matchKey=null; matchedCover=null; matched=false;
+            lastSavedKey=null; lastSavedAirPlayCover=null;
+        }
+
+        byte[] SelectCover(Track current,string key) {
+            if(current==null || mode!=2 || !rememberCover.Checked || !coverCache.Enabled || key==null) {
+                matchKey=null; matchedCover=null; matched=false;
+                return current!=null?current.Art:null;
+            }
+            if(matchKey!=key || !CoverCache.MatchingDuration(matchDuration,current.Duration)) {
+                matchKey=key; matchDuration=current.Duration;
+                matchSince=Stopwatch.GetTimestamp();
+                matched=false; matchedCover=null;
+            }
+            // AMS delivers each field separately. Wait for these updates to settle.
+            if(!matched && Stopwatch.GetTimestamp()-matchSince>=Stopwatch.Frequency) {
+                matched=true;
+                try { matchedCover=coverCache.Match(key,current.Duration); }
+                catch(Exception) { pendingError="Ciao could not read saved covers. Turn the option off and on to start fresh."; }
+            }
+            return matchedCover;
+        }
+
         async void Display(Track current) {
             bool hasTrack=current!=null && !String.IsNullOrWhiteSpace(current.Title);
             title.Text=hasTrack?current.Title:"No track";
             artist.Text=hasTrack?current.Artist:"";
             album.Text=hasTrack?current.Album:"";
             time.Text=hasTrack?Progress(current):"";
-            var art=hasTrack?current.Art:null;
+            var key=rememberCover.Checked?CoverCache.Key(current):null;
+            var art=SelectCover(hasTrack?current:null,key);
             if(!Object.ReferenceEquals(art,sourceArt)) {
                 sourceArt=art;
                 var replacement=Artwork.Decode(art);
@@ -806,6 +993,14 @@ namespace CiaoNowPlaying {
                 placeholder.Visible=replacement==null;
                 if(image!=null) image.Dispose();
                 image=replacement;
+            }
+            string artworkSource=image==null?null:mode==2?"airplay-cache-metadata-match":"airplay";
+            coverSource.Text=artworkSource==null?"":mode==2?"Saved · metadata match":"From AirPlay";
+            if(mode==1 && rememberCover.Checked && image!=null && key!=null &&
+               (lastSavedAirPlayCover!=art || lastSavedKey!=key || !CoverCache.MatchingDuration(lastSavedDuration,current.Duration))) {
+                lastSavedAirPlayCover=art; lastSavedKey=key; lastSavedDuration=current.Duration;
+                try { coverCache.Remember(key,current.Duration,image); }
+                catch(Exception) { pendingError="Ciao could not save the cover on this PC."; }
             }
             bool control=hasTrack && connected && ams!=null;
             previous.Enabled=control && ams.Can(4);
@@ -821,7 +1016,7 @@ namespace CiaoNowPlaying {
                 if(!wallpaperUnavailable) {
                     try {
                         if(wallpaper==null) wallpaper=new WallpaperFeed();
-                        wallpaper.Publish(current,image,mode==1?"airplay":"bluetooth");
+                        wallpaper.Publish(current,image,mode==1?"airplay":"bluetooth",artworkSource);
                     } catch(Exception) {
                         ClearWallpaper();
                         wallpaperUnavailable=true;
@@ -835,7 +1030,8 @@ namespace CiaoNowPlaying {
                             systemPlayback=publishing;
                             publishing.Command+=SystemCommand;
                         }
-                        await publishing.Update(current,image,play.Enabled,pause.Enabled,previous.Enabled,next.Enabled);
+                        // SMTC has no artwork provenance field. Only publish live artwork there.
+                        await publishing.Update(current,mode==1?image:null,play.Enabled,pause.Enabled,previous.Enabled,next.Enabled);
                     } catch(Exception) {
                         if(systemPlayback==publishing) {
                             ClearSystem();
@@ -981,7 +1177,7 @@ namespace CiaoNowPlaying {
             using(var producer=new WallpaperFeed(suffix)) {
                 producer.Publish(new Track {
                     Title="Local display test",Artist="Artist",Album="Album",Position=15,Duration=90,State=MediaPlaybackStatus.Paused
-                },artwork,"airplay");
+                },artwork,"bluetooth","airplay-cache-metadata-match");
                 bool denied=false;
                 try {
                     using(var writable=MemoryMappedFile.OpenExisting(name,MemoryMappedFileRights.Write)) { }
@@ -997,7 +1193,7 @@ namespace CiaoNowPlaying {
                     consumer.ReadArray(WallpaperFeed.HeaderSize,bytes,0,size);
                     using(var stream=new MemoryStream(bytes)) {
                         var data=(WallpaperTrack)new DataContractJsonSerializer(typeof(WallpaperTrack)).ReadObject(stream);
-                        if(consumer.ReadInt32(0)!=before || data.Version!=1 || data.Source!="airplay" ||
+                        if(consumer.ReadInt32(0)!=before || data.Version!=1 || data.Source!="bluetooth" || data.ArtworkSource!="airplay-cache-metadata-match" ||
                            data.Title!="Local display test" || data.PlaybackState!="paused" || data.PositionSeconds!=15 ||
                            data.DurationSeconds!=90 || !Artwork.ValidHeader(Convert.FromBase64String(data.ArtworkPngBase64)))
                             throw new InvalidOperationException("Read-only wallpaper snapshot did not round-trip.");
@@ -1008,7 +1204,43 @@ namespace CiaoNowPlaying {
             }
         }
 
+        static void ValidateCoverCache() {
+            string directory=Path.Combine(Path.GetTempPath(),"Ciao-cover-test-"+Guid.NewGuid().ToString("N"));
+            string path=Path.Combine(directory,"covers");
+            var cache=new CoverCache(path);
+            var track=new Track {Title="Synthetic title",Artist="Cafe\u0301",Album="Mock album",Duration=180};
+            string key=CoverCache.Key(track);
+            try {
+                using(var cover=new Bitmap(16,16)) {
+                    cache.Remember(key,180,cover);
+                    if(File.Exists(path)) throw new InvalidOperationException("Cover caching was active without opt-in.");
+                    cache.SetEnabled(true);
+                    cache.Remember(key,180,cover);
+                    track.Artist="Café";
+                    var reopened=new CoverCache(path);
+                    if(CoverCache.Key(track)!=key || reopened.Match(key,180.25)==null || reopened.Match(key,183)!=null)
+                        throw new InvalidOperationException("Saved cover did not match the complete track or was used for another duration.");
+                    track.Album="Other edition";
+                    if(reopened.Match(CoverCache.Key(track),180)!=null)
+                        throw new InvalidOperationException("A different album inherited a cover.");
+                    track.Album="";
+                    if(CoverCache.Key(track)!=null) throw new InvalidOperationException("Incomplete track identity was accepted.");
+                    cover.SetPixel(4,4,Color.Red);
+                    reopened.Remember(key,180,cover);
+                    if(new CoverCache(path).Match(key,180)!=null)
+                        throw new InvalidOperationException("A conflicting cover was reused.");
+                    cache.SetEnabled(false);
+                    if(File.Exists(path) || cache.Match(key,180)!=null)
+                        throw new InvalidOperationException("Turning off cover reuse did not forget the saved cover.");
+                }
+            } finally {
+                File.Delete(path);
+                if(Directory.Exists(directory)) Directory.Delete(directory);
+            }
+        }
+
         public static string Validate() {
+            ValidateCoverCache();
             ValidateWallpaperFeed();
             var track=new Track();
             AmsConnection.Apply(track,2,2,"Synthetic test title");
@@ -1054,7 +1286,7 @@ namespace CiaoNowPlaying {
                 writer.Write(4,4);
                 if(reader.Read()!=null) throw new InvalidOperationException("Disconnected track remained visible");
             }
-            return "PASS: Now Playing helper compilation, AMS playback decoding, bounded artwork, and AirPlay and local wallpaper snapshot/clear checks.";
+            return "PASS: Now Playing helper compilation, AMS playback decoding, bounded artwork, opt-in local cover matching, and AirPlay and wallpaper snapshot/clear checks.";
         }
     }
 }

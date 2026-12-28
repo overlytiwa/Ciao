@@ -3,8 +3,9 @@
 When the user checks **Share with Windows media controls and local wallpapers**,
 Ciao publishes the current track to Windows media controls and to a read-only
 consumer feed. The feed is a page-file-backed Windows memory mapping, available
-only to the publishing Windows user in that desktop session. It opens no
-network listener, writes no track data to files, and accepts no commands.
+only to the publishing Windows user in that desktop session. Sharing opens no
+network listener, writes no snapshots to files, and accepts no commands. The
+separate saved-covers option stores its encrypted local cache only if enabled.
 
 ## Reading the feed
 
@@ -41,12 +42,14 @@ a mapped view.
 | `playbackState` | `playing`, `paused`, or `unknown`. AirPlay streaming activity can establish playing, while the iPhone Bluetooth media service can also report a pause. |
 | `positionSeconds`, `durationSeconds` | Numbers in seconds, or null when unavailable. |
 | `observedAtUnixMs` | UTC Unix timestamp in milliseconds when Ciao created the snapshot. |
-| `artworkPngBase64` | Base64-encoded PNG thumbnail, or null. Ciao matches AirPlay artwork to the track using the sender's RTP timestamp. Bluetooth has no artwork field. |
+| `artworkPngBase64` | Base64-encoded PNG thumbnail, or null. |
+| `artworkSource` | Optional. `airplay` means the sender matched the cover to the live track by RTP timestamp. `airplay-cache-metadata-match` means the user opted into local reuse and Ciao matched a previously received cover by title, artist, album, and duration. Consumers should label this as a saved metadata match. The field is absent when no cover is available. |
 
 A consumer that already uses Windows System Media Transport Controls can
 enumerate sessions with `GlobalSystemMediaTransportControlsSessionManager`,
 read the Ciao session's metadata and timeline, and listen for session removal.
 Ciao requests the desktop app identity `Tiwa.Ciao.NowPlaying`. Use the memory
-mapping when Windows does not enumerate the session. For a source picker, keep
+mapping for a saved metadata match, since Windows media sessions do not carry
+cover provenance, or when Windows does not enumerate the Ciao session. For a source picker, keep
 Ciao separately selectable so publishing it does not replace a wallpaper's
 existing local player selection.
