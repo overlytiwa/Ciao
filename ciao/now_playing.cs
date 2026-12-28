@@ -10,6 +10,7 @@ using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -19,6 +20,7 @@ using Windows.Devices.Bluetooth.GenericAttributeProfile;
 using Windows.Devices.Enumeration;
 using Windows.Foundation;
 using Windows.Media;
+using Windows.Media.Control;
 using Windows.Media.Playback;
 using Windows.Storage.Streams;
 
@@ -152,6 +154,13 @@ namespace CiaoNowPlaying {
         }
     }
 
+    [ComImport]
+    [Guid("DDB0472D-C911-4A1F-86D9-DC3D71A95F5A")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIInspectable)]
+    interface IDesktopMediaControls {
+        SystemMediaTransportControls GetForWindow(IntPtr window,[In] ref Guid interfaceId);
+    }
+
     sealed class SystemPlayback : IDisposable {
         readonly MediaPlayer player;
         readonly SystemMediaTransportControls controls;
@@ -162,14 +171,21 @@ namespace CiaoNowPlaying {
         bool active,canPlay,canPause,canPrevious,canNext;
         public event Action<SystemMediaTransportControlsButton> Command;
 
-        public SystemPlayback() {
-            player=new MediaPlayer();
+        public SystemPlayback(IntPtr window) {
             try {
-                player.CommandManager.IsEnabled=false;
-                controls=player.SystemMediaTransportControls;
+                var factory=(IDesktopMediaControls)WindowsRuntimeMarshal.GetActivationFactory(typeof(SystemMediaTransportControls));
+                var controlId=typeof(SystemMediaTransportControls).GUID;
+                controls=factory.GetForWindow(window,ref controlId);
+            } catch(Exception) { } // Older or restricted desktop hosts may need the MediaPlayer projection.
+            try {
+                if(controls==null) {
+                    player=new MediaPlayer();
+                    player.CommandManager.IsEnabled=false;
+                    controls=player.SystemMediaTransportControls;
+                }
                 controls.IsEnabled=false;
                 controls.ButtonPressed+=Pressed;
-            } catch { player.Dispose(); throw; }
+            } catch { if(player!=null) player.Dispose(); throw; }
         }
 
         void Pressed(SystemMediaTransportControls sender,SystemMediaTransportControlsButtonPressedEventArgs args) {
@@ -236,7 +252,7 @@ namespace CiaoNowPlaying {
             try { Clear(); controls.ButtonPressed-=Pressed; }
             finally {
                 if(stream!=null) stream.Dispose();
-                player.Dispose();
+                if(player!=null) player.Dispose();
             }
         }
     }
@@ -673,7 +689,7 @@ namespace CiaoNowPlaying {
                 // own view keeps updating even if the shell session is unavailable.
                 nextTimeline=Stopwatch.GetTimestamp()+Stopwatch.Frequency;
                 try {
-                    if(systemPlayback==null) { systemPlayback=new SystemPlayback(); systemPlayback.Command+=SystemCommand; }
+                    if(systemPlayback==null) { systemPlayback=new SystemPlayback(Handle); systemPlayback.Command+=SystemCommand; }
                     systemPlayback.Update(current,image,play.Enabled,pause.Enabled,previous.Enabled,next.Enabled);
                 } catch(Exception) {
                     publish.Checked=false;
@@ -725,6 +741,71 @@ namespace CiaoNowPlaying {
             SetCurrentProcessExplicitAppUserModelID("Tiwa.Ciao.NowPlaying");
             Application.EnableVisualStyles();
             using(var window=new NowPlayingWindow(parent,channel)) Application.Run(window);
+        }
+
+        static async Task<GlobalSystemMediaTransportControlsSession> FindProbeSession(
+            GlobalSystemMediaTransportControlsSessionManager manager,string title) {
+            foreach(var session in manager.GetSessions()) {
+                var properties=await session.TryGetMediaPropertiesAsync();
+                if(properties.Title==title) return session;
+            }
+            return null;
+        }
+
+        static async Task<string> CheckSystemSession(IntPtr window) {
+            var manager=await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+            string title="Ciao Now Playing validation "+Guid.NewGuid().ToString("N");
+            using(var artwork=new Bitmap(12,12))
+            using(var session=new SystemPlayback(window)) {
+                var track=new Track {
+                    Title=title,Artist="Ciao test artist",Album="Ciao test album",
+                    Position=12,Duration=85,State=MediaPlaybackStatus.Paused
+                };
+                session.Update(track,artwork,false,false,false,false);
+                GlobalSystemMediaTransportControlsSession observed=null;
+                for(int check=0; check<16 && observed==null; ++check) {
+                    await Task.Delay(250);
+                    observed=await FindProbeSession(manager,title);
+                }
+                if(observed==null) throw new InvalidOperationException("Windows did not enumerate the Ciao SMTC session.");
+                var media=await observed.TryGetMediaPropertiesAsync();
+                var timeline=observed.GetTimelineProperties();
+                if(media.Artist!=track.Artist || media.AlbumTitle!=track.Album || media.Thumbnail==null ||
+                   observed.GetPlaybackInfo().PlaybackStatus!=GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused ||
+                   Math.Abs(timeline.Position.TotalSeconds-12)>1 || Math.Abs(timeline.EndTime.TotalSeconds-85)>1)
+                    throw new InvalidOperationException("Windows SMTC did not expose Ciao's metadata, thumbnail, status and timeline.");
+                string appId=observed.SourceAppUserModelId;
+                session.Clear();
+                for(int check=0; check<16; ++check) {
+                    await Task.Delay(250);
+                    if(await FindProbeSession(manager,title)==null)
+                        return "PASS: Windows enumerated and cleared Ciao's SMTC test session (source app ID "+appId+").";
+                }
+                throw new InvalidOperationException("Windows still exposed the cleared Ciao SMTC session.");
+            }
+        }
+
+        public static string ProbeSystemMedia() {
+            SetCurrentProcessExplicitAppUserModelID("Tiwa.Ciao.NowPlaying");
+            string result=null;
+            Exception failure=null;
+            using(var window=new Form { Text="Ciao Now Playing media integration check",ShowInTaskbar=false }) {
+                window.Shown+=async delegate {
+                    try { result=await CheckSystemSession(window.Handle); }
+                    catch(Exception ex) { failure=ex; }
+                    finally { window.Close(); }
+                };
+                using(var timeout=new System.Windows.Forms.Timer { Interval=15000 }) {
+                    timeout.Tick+=delegate {
+                        failure=new TimeoutException("Windows SMTC did not respond to the test within 15 seconds.");
+                        window.Close();
+                    };
+                    timeout.Start();
+                    Application.Run(window);
+                }
+            }
+            if(failure!=null) throw failure;
+            return result;
         }
 
         public static string Validate() {

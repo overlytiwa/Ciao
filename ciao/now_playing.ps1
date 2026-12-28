@@ -1,6 +1,6 @@
 ﻿# SPDX-License-Identifier: GPL-3.0-or-later
 [CmdletBinding()]
-param([int]$ParentProcessId=0,[string]$Channel,[switch]$ValidateOnly)
+param([int]$ParentProcessId=0,[string]$Channel,[switch]$ValidateOnly,[switch]$ProbeSystemMedia)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 try {
@@ -24,12 +24,13 @@ try {
     if($result.Errors.Count) { throw (($result.Errors | ForEach-Object { $_.ToString() }) -join "`n") }
     [void]$result.CompiledAssembly
     if($ValidateOnly) { [CiaoNowPlaying.Program]::Validate(); exit 0 }
+    if($ProbeSystemMedia) { [CiaoNowPlaying.Program]::ProbeSystemMedia(); exit 0 }
     if($ParentProcessId -le 0 -or $Channel -notmatch '^Local\\Ciao\.NowPlaying\.\{[0-9A-Fa-f-]{36}\}$') {
         throw 'Open Now Playing from the Ciao tray menu.'
     }
     [CiaoNowPlaying.Program]::Run($ParentProcessId,$Channel)
 } catch {
-    if($ValidateOnly) { Write-Error $_; exit 1 }
+    if($ValidateOnly -or $ProbeSystemMedia) { Write-Error $_; exit 1 }
     [void][Windows.Forms.MessageBox]::Show('Ciao could not start Now Playing. Try opening it again, or reinstall Ciao if the problem continues.',
         'Ciao Now Playing','OK','Error')
     exit 1

@@ -132,7 +132,10 @@ Windows media sessions and select Ciao instead of relying on the current player.
 The helper requests the desktop app identity `Tiwa.Ciao.NowPlaying`. The
 identifier reported by the Windows media-session API should be confirmed on the
 target installation. The session includes a thumbnail when Ciao has source
-artwork, and a timeline when the source gives Ciao position and duration.
+artwork, and a timeline when the source gives Ciao position and duration. To
+verify Windows publication on a test PC without an iPhone, run
+`powershell -NoProfile -STA -File ciao\now_playing.ps1 -ProbeSystemMedia` from the
+source checkout. It publishes and removes a short-lived synthetic session.
 
 Closing Now Playing or clicking **Disconnect** stops sharing. In AirPlay mode
 this closes the details channel and leaves audio routing to the iPhone’s audio
