@@ -1333,6 +1333,85 @@ namespace CiaoNowPlaying {
             return result;
         }
 
+        static WallpaperTrack ReadProbeFeed(string name) {
+            try {
+                using(var file=MemoryMappedFile.OpenExisting(name,MemoryMappedFileRights.Read))
+                using(var view=file.CreateViewAccessor(0,WallpaperFeed.Capacity,MemoryMappedFileAccess.Read)) {
+                    int version=view.ReadInt32(0);
+                    if((version&1)!=0) return null;
+                    Thread.MemoryBarrier();
+                    int count=view.ReadInt32(4);
+                    if(count<=0 || count>WallpaperFeed.Capacity-WallpaperFeed.HeaderSize) return null;
+                    var bytes=new byte[count];
+                    view.ReadArray(WallpaperFeed.HeaderSize,bytes,0,count);
+                    Thread.MemoryBarrier();
+                    if(version!=view.ReadInt32(0)) return null;
+                    using(var json=new MemoryStream(bytes))
+                        return (WallpaperTrack)new DataContractJsonSerializer(typeof(WallpaperTrack)).ReadObject(json);
+                }
+            } catch(FileNotFoundException) { return null; }
+        }
+
+        public static string ProbeAirPlayBackground(string executable) {
+            string sid;
+            using(var identity=WindowsIdentity.GetCurrent()) sid=identity.User.Value;
+            string feed=@"Local\Tiwa.Ciao.NowPlaying.v1."+sid;
+            try {
+                using(var existing=MemoryMappedFile.OpenExisting(feed,MemoryMappedFileRights.Read))
+                    throw new InvalidOperationException("Stop the existing Ciao media feed before running the synthetic check.");
+            } catch(FileNotFoundException) { }
+
+            string channel=@"Local\Ciao.NowPlaying."+Guid.NewGuid().ToString("B");
+            const string title="Synthetic AirPlay playback";
+            using(var settings=new EventWaitHandle(false,EventResetMode.AutoReset,channel+".ShowSettings"))
+            using(var map=MemoryMappedFile.CreateNew(channel,AirPlayReader.ArtOffset+AirPlayReader.MaxArt))
+            using(var writer=map.CreateViewAccessor())
+            using(var image=new Bitmap(20,20))
+            using(var png=new MemoryStream()) {
+                image.SetPixel(3,3,Color.DarkOrange);
+                image.Save(png,ImageFormat.Png);
+                byte[] art=png.ToArray();
+                writer.Write(0,2); writer.Write(4,2); writer.Write(8,1);
+                writer.Write(16,12000); writer.Write(20,85000); writer.Write(24,art.Length); writer.Write(28,1);
+                writer.Write(32,3); writer.Write(36,3); writer.Write(40,1);
+                byte[] text=Encoding.UTF8.GetBytes(title);
+                writer.WriteArray(44,text,0,text.Length);
+                writer.WriteArray(AirPlayReader.ArtOffset,art,0,art.Length);
+                int parent;
+                using(var self=Process.GetCurrentProcess()) parent=self.Id;
+                using(var worker=Process.Start(new ProcessStartInfo(executable,
+                    "-ParentProcessId "+parent+" -Channel \""+channel+"\"") {UseShellExecute=false})) {
+                    try {
+                        WallpaperTrack observed=null;
+                        for(int check=0;check<80 && observed==null;++check) {
+                            Thread.Sleep(125);
+                            if(worker.HasExited) throw new InvalidOperationException("The installed AirPlay worker exited.");
+                            observed=ReadProbeFeed(feed);
+                        }
+                        worker.Refresh();
+                        if(observed==null || observed.Title!=title || observed.Source!="airplay" ||
+                           observed.PlaybackState!="playing" || observed.PositionSeconds!=12 || observed.DurationSeconds!=85 ||
+                           observed.ArtworkSource!="airplay" || !Artwork.ValidHeader(Convert.FromBase64String(observed.ArtworkPngBase64)) ||
+                           worker.MainWindowHandle!=IntPtr.Zero)
+                            throw new InvalidOperationException("AirPlay did not publish artwork and timing from a hidden worker.");
+                        writer.Write(4,3);
+                        Thread.MemoryBarrier();
+                        writer.Write(8,0);
+                        Thread.MemoryBarrier();
+                        writer.Write(4,4);
+                        for(int check=0;check<24;++check) {
+                            Thread.Sleep(125);
+                            if(ReadProbeFeed(feed)==null && !worker.HasExited)
+                                return "PASS: installed AirPlay worker shared artwork and timing without a window, then cleared the feed on disconnect.";
+                        }
+                        throw new InvalidOperationException("The AirPlay worker kept publishing after disconnect.");
+                    } finally {
+                        if(!worker.HasExited) { worker.Kill(); worker.WaitForExit(2000); }
+                    }
+                }
+            }
+        }
+
         static void ValidateWallpaperFeed() {
             string sid;
             using(var identity=WindowsIdentity.GetCurrent()) sid=identity.User.Value;
