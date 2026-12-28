@@ -864,7 +864,10 @@ namespace CiaoNowPlaying {
             };
             try { reader=new AirPlayReader(channel); }
             catch(Exception) { pendingError="The AirPlay details channel is unavailable."; }
-            ChooseAirPlay();
+            mode=1;
+            LayoutPlaybackSettings(false);
+            // Initialize and publish on the first UI tick, after the dispatcher
+            // and the desktop window are ready for WinRT registration.
             timer.Interval=250;
             timer.Tick+=delegate { Tick(); };
             timer.Start();
@@ -1000,8 +1003,11 @@ namespace CiaoNowPlaying {
                 if(mode==1 && button==SystemMediaTransportControlsButton.Stop && systemPlayback!=null) {
                     try {
                         if(!parent.HasExited) {
-                            var info=new ProcessStartInfo(parent.MainModule.FileName,"--disconnect") { UseShellExecute=false };
-                            using(var command=Process.Start(info)) { }
+                            string receiver=parent.MainModule.FileName;
+                            if(String.Equals(Path.GetFileName(receiver),"Ciao.exe",StringComparison.OrdinalIgnoreCase)) {
+                                var info=new ProcessStartInfo(receiver,"--disconnect") { UseShellExecute=false };
+                                using(var command=Process.Start(info)) { }
+                            }
                         }
                     } catch(Exception) { pendingError="Ciao could not disconnect this AirPlay session."; }
                     return;
