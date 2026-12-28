@@ -1353,6 +1353,24 @@ namespace CiaoNowPlaying {
             } catch(FileNotFoundException) { return null; }
         }
 
+        static async Task VerifyAutomaticSystemMedia(string title) {
+            var manager=await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().AsManagedTask();
+            for(int check=0;check<28;++check) {
+                var session=await FindProbeSession(manager,title);
+                if(session!=null) {
+                    var data=await session.TryGetMediaPropertiesAsync().AsManagedTask();
+                    var playback=session.GetPlaybackInfo();
+                    if(data.Thumbnail==null || playback.PlaybackStatus!=GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing ||
+                       playback.Controls.IsPlayEnabled || playback.Controls.IsPauseEnabled ||
+                       Math.Abs(session.GetTimelineProperties().EndTime.TotalSeconds-85)>1)
+                        throw new InvalidOperationException("Windows did not preserve the active AirPlay media session and its capabilities.");
+                    return;
+                }
+                await Task.Delay(250);
+            }
+            throw new InvalidOperationException("Windows did not enumerate the ordinary AirPlay session with remote commands disabled.");
+        }
+
         public static string ProbeAirPlayBackground(string executable) {
             string sid;
             using(var identity=WindowsIdentity.GetCurrent()) sid=identity.User.Value;
@@ -1398,6 +1416,7 @@ namespace CiaoNowPlaying {
                             throw new InvalidOperationException("The AirPlay feed did not preserve title, playback state and timeline.");
                         if(observed.ArtworkSource!="airplay" || !Artwork.ValidHeader(Convert.FromBase64String(observed.ArtworkPngBase64)))
                             throw new InvalidOperationException("The AirPlay feed did not preserve the matching cover.");
+                        Task.Run(delegate { return VerifyAutomaticSystemMedia(title); }).GetAwaiter().GetResult();
                         writer.Write(4,3);
                         Thread.MemoryBarrier();
                         writer.Write(8,0);
@@ -1406,7 +1425,7 @@ namespace CiaoNowPlaying {
                         for(int check=0;check<24;++check) {
                             Thread.Sleep(125);
                             if(ReadProbeFeed(feed)==null && !worker.HasExited)
-                                return "PASS: installed AirPlay worker shared artwork and timing without a window, then cleared the feed on disconnect.";
+                                return "PASS: installed AirPlay worker published artwork and timing to Windows and the wallpaper feed without opening a window, then cleared the feed.";
                         }
                         throw new InvalidOperationException("The AirPlay worker kept publishing after disconnect.");
                     } finally {
