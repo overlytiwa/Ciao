@@ -432,6 +432,8 @@ conn_request(void *ptr, http_request_t *request, http_response_t **response) {
                 handler = &raop_handler_pairverify;
             } else if (!strcmp(url, "/fp-setup")) {
                 handler = &raop_handler_fpsetup;
+            } else if (!strcmp(url, "/command")) {
+                handler = &raop_handler_now_playing;
             } else if (!strcmp(url, "/audioMode")) {
                 handler = &raop_handler_audiomode;
             }

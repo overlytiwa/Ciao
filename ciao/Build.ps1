@@ -22,6 +22,8 @@ $WindowsPowerShell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\po
 if ($LASTEXITCODE) { throw 'Direct connection helper validation failed.' }
 & $WindowsPowerShell -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'now_playing.ps1') -ValidateOnly
 if ($LASTEXITCODE) { throw 'Now Playing helper validation failed.' }
+& $WindowsPowerShell -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'now_playing.ps1') -BuildExecutable (Join-Path $CiaoWork 'CiaoNowPlaying.exe')
+if ($LASTEXITCODE) { throw 'Now Playing executable build failed.' }
 $Vendor = Join-Path $PSScriptRoot 'vendor'
 $Deps = Join-Path $CiaoWork 'deps-src'
 $Prefix = Join-Path $CiaoWork 'deps-prefix'
@@ -43,6 +45,7 @@ $env:MSYSTEM='CLANG64'
 $BuildScript=(Join-Path $PSScriptRoot 'build.sh').Replace('\','/')
 & $Bash -l $BuildScript $CiaoRoot.Replace('\','/') $CiaoWork.Replace('\','/') $Prefix.Replace('\','/') $(if($SkipDependencies){'skip'}else{'build'})
 if ($LASTEXITCODE) { throw 'Ciao native build failed. See the compiler output.' }
+Copy-Item -LiteralPath (Join-Path $CiaoWork 'CiaoNowPlaying.exe') -Destination (Join-Path $CiaoWork 'build\CiaoNowPlaying.exe') -Force
 & $Python (Join-Path $PSScriptRoot 'package.py') $CiaoRoot $CiaoWork $MsysRoot $CiaoDist
 if ($LASTEXITCODE) { throw 'Packaging validation failed.' }
 $CiaoInnoArgs=@("/DStageDir=$CiaoWork\stage","/DOutputPath=$CiaoDist")

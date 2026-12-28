@@ -2068,7 +2068,7 @@ static int start_dnssd(std::vector<char> hw_addr, std::string name) {
 
     dnssd_set_airplay_features(dnssd, 48, 0); // Supports CoreUtils Pairing and Encryption
     dnssd_set_airplay_features(dnssd, 49, 0); //
-    dnssd_set_airplay_features(dnssd, 50, 0); // Metadata bit 3: "Now Playing" info sent by bplist not DAACP test
+    dnssd_set_airplay_features(dnssd, 50, 1); // Inline Now Playing metadata and source artwork via RTSP /command
     dnssd_set_airplay_features(dnssd, 51, 0); // Supports Unified Pair Setup and MFi Authentication
 
     dnssd_set_airplay_features(dnssd, 52, 0); // Supports Set Peers Extended Message
@@ -2316,7 +2316,7 @@ extern "C" void report_client_request(void *cls, char *deviceid, char * model, c
 }
 
 extern "C" void audio_process (void *cls, raop_ntp_t *ntp, audio_decode_struct *data) {
-    if (use_audio) ciao::now_playing::on_packet(data->rtp_time);
+    if (use_audio) ciao::now_playing::on_packet(ntp,data->rtp_time);
     if (dump_audio) {
         dump_audio_to_file(data->data, data->data_len, (data->data)[0] & 0xf0);
     }
@@ -2429,7 +2429,7 @@ extern "C" void audio_set_volume (void *cls, float volume) {
     LOGI("AirPlay volume %.1f dB (slider %.0f%%): gain %.3f", (double) volume, 100.0 * frac, linear_gain);
 }
 
-extern "C" void audio_get_format (void *cls, unsigned char *ct, unsigned short *spf, bool *usingScreen, bool *isMedia, uint64_t *audioFormat) {
+extern "C" void audio_get_format (void *cls, raop_ntp_t *session, unsigned char *ct, unsigned short *spf, bool *usingScreen, bool *isMedia, uint64_t *audioFormat) {
     unsigned char type;
     LOGI("ct=%d spf=%d usingScreen=%d isMedia=%d  audioFormat=0x%lx",*ct, *spf, *usingScreen, *isMedia, (unsigned long) *audioFormat);
     switch (*ct) {
@@ -2448,7 +2448,7 @@ extern "C" void audio_get_format (void *cls, unsigned char *ct, unsigned short *
         audio_dumpfile = NULL;
     }
     audio_type = type;
-    ciao::now_playing::begin(use_audio && !*usingScreen && (*isMedia || *ct==2));
+    ciao::now_playing::begin(session,use_audio && !*usingScreen && (*isMedia || *ct==2));
     
     if (use_audio) {
         bool const alac = (*ct == 2);
@@ -2464,17 +2464,17 @@ extern "C" void audio_get_format (void *cls, unsigned char *ct, unsigned short *
     }
 }
 
-extern "C" void audio_set_coverart(void *cls, const void *buffer, int buflen, int64_t rtp_timestamp) {
-    ciao::now_playing::on_artwork(buffer,buflen,rtp_timestamp);
-    if (buffer && coverart_filename.length()) {
+extern "C" void audio_set_coverart(void *cls, raop_ntp_t *session, const void *buffer, int buflen, int64_t rtp_timestamp, int64_t sequence) {
+    ciao::now_playing::on_artwork(session,buffer,buflen,rtp_timestamp,sequence);
+    if (buffer && buflen>0 && coverart_filename.length()) {
         write_coverart(coverart_filename.c_str(), buffer, buflen);
         LOGI("coverart size %d written to %s", buflen,  coverart_filename.c_str());
     }
 }
 
 /* track position reported by the client (ALAC audio, 44.1 kHz RTP clock) */
-extern "C" void audio_set_progress(void *cls, uint32_t *start, uint32_t *curr, uint32_t *end) {
-    ciao::now_playing::on_progress(*start,*curr,*end);
+extern "C" void audio_set_progress(void *cls, raop_ntp_t *session, uint32_t *start, uint32_t *curr, uint32_t *end) {
+    ciao::now_playing::on_progress(session,*start,*curr,*end);
     if (*curr < *start || *curr > *end) {
         return;
     }
@@ -2485,8 +2485,8 @@ extern "C" void audio_set_progress(void *cls, uint32_t *start, uint32_t *curr, u
          position / 60, position % 60, remain / 60, remain % 60, duration / 60, duration % 60);
 }
 
-extern "C" void audio_set_metadata(void *cls, const void *buffer, int buflen, int64_t rtp_timestamp) {
-    ciao::now_playing::on_metadata(buffer,buflen,rtp_timestamp);
+extern "C" void audio_set_metadata(void *cls, raop_ntp_t *session, const void *buffer, int buflen, int64_t rtp_timestamp, int64_t sequence) {
+    ciao::now_playing::on_metadata(session,buffer,buflen,rtp_timestamp,sequence);
     char dmap_tag[5] = {0x0};
     const unsigned char *metadata = (const  unsigned char *) buffer;
     int datalen;
@@ -2820,7 +2820,11 @@ static int start_raop_server (unsigned short display[5], unsigned short tcp[3], 
     raop_cbs.audio_get_format = audio_get_format;
     raop_cbs.audio_set_metadata = audio_set_metadata;
     raop_cbs.audio_set_coverart = audio_set_coverart;
-    raop_cbs.audio_stop_coverart_rendering = [](void *) { ciao::now_playing::clear(); };
+    raop_cbs.audio_stop_coverart_rendering = [](void *,raop_ntp_t *session) { ciao::now_playing::end(session); };
+    raop_cbs.audio_now_playing = [](void *,raop_ntp_t *session,const raop_now_playing_t *update) {
+        ciao::now_playing::on_now_playing(session,update->text,update->identifier,update->artwork,update->artwork_size,
+            update->has_artwork,update->replace,update->elapsed,update->duration,update->rate,update->state);
+    };
     raop_cbs.audio_set_progress = audio_set_progress;
     raop_cbs.report_client_request = report_client_request;
     raop_cbs.display_pin = display_pin;

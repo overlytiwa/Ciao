@@ -1,6 +1,6 @@
 ﻿# SPDX-License-Identifier: GPL-3.0-or-later
 [CmdletBinding()]
-param([int]$ParentProcessId=0,[string]$Channel,[switch]$ValidateOnly,[switch]$ProbeSystemMedia)
+param([int]$ParentProcessId=0,[string]$Channel,[switch]$ValidateOnly,[switch]$ProbeSystemMedia,[switch]$ShowSettings,[string]$BuildExecutable)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 try {
@@ -10,6 +10,13 @@ try {
     $parameters.GenerateInMemory=$true
     $parameters.TreatWarningsAsErrors=$true
     $parameters.CompilerOptions='/optimize+'
+    if($BuildExecutable) {
+        $parameters.GenerateExecutable=$true
+        $parameters.GenerateInMemory=$false
+        $parameters.OutputAssembly=$BuildExecutable
+        $icon=Join-Path $PSScriptRoot 'assets\Ciao.ico'
+        $parameters.CompilerOptions='/optimize+ /target:winexe /win32icon:"'+$icon+'"'
+    }
     $references=@('System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Runtime.Serialization.dll','System.Security.dll','System.Xml.dll')
     $references+=@(Get-ChildItem -LiteralPath "$env:SystemRoot\System32\WinMetadata" -Filter '*.winmd' | ForEach-Object FullName)
     foreach($name in @('System.Runtime','System.Threading.Tasks','System.Runtime.InteropServices.WindowsRuntime','System.Runtime.WindowsRuntime')) {
@@ -22,15 +29,16 @@ try {
     try { $result=$provider.CompileAssemblyFromSource($parameters,[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'now_playing.cs'))) }
     finally { $provider.Dispose() }
     if($result.Errors.Count) { throw (($result.Errors | ForEach-Object { $_.ToString() }) -join "`n") }
+    if($BuildExecutable) { exit 0 }
     [void]$result.CompiledAssembly
     if($ValidateOnly) { [CiaoNowPlaying.Program]::Validate(); exit 0 }
-    if($ProbeSystemMedia) { [CiaoNowPlaying.Program]::ProbeSystemMedia(); exit 0 }
+    if($ProbeSystemMedia) { [CiaoNowPlaying.Program]::ProbeSystemMedia((Join-Path $PSScriptRoot 'CiaoNowPlaying.exe')); exit 0 }
     if($ParentProcessId -le 0 -or $Channel -notmatch '^Local\\Ciao\.NowPlaying\.\{[0-9A-Fa-f-]{36}\}$') {
         throw 'Open Now Playing from the Ciao tray menu.'
     }
-    [CiaoNowPlaying.Program]::Run($ParentProcessId,$Channel)
+    [CiaoNowPlaying.Program]::Run($ParentProcessId,$Channel,$ShowSettings.IsPresent)
 } catch {
-    if($ValidateOnly -or $ProbeSystemMedia) { Write-Error $_; exit 1 }
+    if($ValidateOnly -or $ProbeSystemMedia -or $BuildExecutable) { Write-Error $_; exit 1 }
     [void][Windows.Forms.MessageBox]::Show('Ciao could not start Now Playing. Try opening it again, or reinstall Ciao if the problem continues.',
         'Ciao Now Playing','OK','Error')
     exit 1

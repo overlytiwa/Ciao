@@ -18,6 +18,7 @@ using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Win32;
 using Windows.Devices.Bluetooth;
 using Windows.Devices.Bluetooth.GenericAttributeProfile;
 using Windows.Devices.Enumeration;
@@ -50,6 +51,7 @@ namespace CiaoNowPlaying {
         public long Reported=Stopwatch.GetTimestamp();
         public MediaPlaybackStatus State=MediaPlaybackStatus.Changing;
         public byte[] Art;
+        public int ArtStatus,ArtKind,AirPlayState;
 
         public double CurrentPosition {
             get {
@@ -61,7 +63,7 @@ namespace CiaoNowPlaying {
     }
 
     sealed class AirPlayReader : IDisposable {
-        internal const int ArtOffset=3104, MaxArt=2*1024*1024;
+        internal const int ArtOffset=3116, MaxArt=6*1024*1024;
         readonly MemoryMappedFile file;
         readonly MemoryMappedViewAccessor view;
         int artRevision=-1, revision=-1;
@@ -83,7 +85,7 @@ namespace CiaoNowPlaying {
             int update=view.ReadInt32(4);
             if((update&1)==0 && update!=revision) {
                 Thread.MemoryBarrier();
-                bool active=view.ReadInt32(0)==1 && view.ReadInt32(8)==1;
+                bool active=view.ReadInt32(0)==2 && view.ReadInt32(8)==1;
                 uint tick=view.ReadUInt32(12);
                 int imageUpdate=view.ReadInt32(28);
                 byte[] nextArt=art;
@@ -96,7 +98,8 @@ namespace CiaoNowPlaying {
                     }
                     int elapsed=view.ReadInt32(16),duration=view.ReadInt32(20);
                     next=new Track {
-                        Title=ReadText(32),Artist=ReadText(1056),Album=ReadText(2080),
+                        Title=ReadText(44),Artist=ReadText(1068),Album=ReadText(2092),
+                        ArtStatus=view.ReadInt32(32),ArtKind=view.ReadInt32(36),AirPlayState=view.ReadInt32(40),
                         Position=elapsed>=0?elapsed/1000.0:-1,Duration=duration>0?duration/1000.0:-1,Art=nextArt
                     };
                 }
@@ -109,8 +112,17 @@ namespace CiaoNowPlaying {
                     last=next;
                 }
             }
-            if(last!=null) last.State=lastTick!=0 && unchecked((uint)Environment.TickCount-lastTick)<1800
-                ?MediaPlaybackStatus.Playing:MediaPlaybackStatus.Changing;
+            if(last!=null) {
+                switch(last.AirPlayState) {
+                    case 1: last.State=MediaPlaybackStatus.Playing; break;
+                    case 2: last.State=MediaPlaybackStatus.Paused; break;
+                    case 3: last.State=MediaPlaybackStatus.Stopped; break;
+                    default:
+                        last.State=lastTick!=0 && unchecked((uint)Environment.TickCount-lastTick)<1800
+                            ?MediaPlaybackStatus.Playing:MediaPlaybackStatus.Changing;
+                        break;
+                }
+            }
             return last;
         }
 
@@ -125,7 +137,7 @@ namespace CiaoNowPlaying {
     }
 
     static class Artwork {
-        const int MaxEdge=2048;
+        const int MaxEdge=4096;
 
         static bool DimensionsAllowed(int width,int height) {
             return width>0 && height>0 && width<=MaxEdge && height<=MaxEdge;
@@ -135,7 +147,8 @@ namespace CiaoNowPlaying {
             if(bytes==null || bytes.Length<24 || bytes.Length>AirPlayReader.MaxArt) return false;
             if(bytes[0]==137 && bytes[1]==80 && bytes[2]==78 && bytes[3]==71 &&
                bytes[4]==13 && bytes[5]==10 && bytes[6]==26 && bytes[7]==10) {
-                if(bytes[12]!=73 || bytes[13]!=72 || bytes[14]!=68 || bytes[15]!=82) return false;
+                if(bytes[8]!=0 || bytes[9]!=0 || bytes[10]!=0 || bytes[11]!=13 ||
+                   bytes[12]!=73 || bytes[13]!=72 || bytes[14]!=68 || bytes[15]!=82) return false;
                 int width=bytes[16]<<24|bytes[17]<<16|bytes[18]<<8|bytes[19];
                 int height=bytes[20]<<24|bytes[21]<<16|bytes[22]<<8|bytes[23];
                 return DimensionsAllowed(width,height);
@@ -400,10 +413,37 @@ namespace CiaoNowPlaying {
     [Guid("DDB0472D-C911-4A1F-86D9-DC3D71A95F5A")]
     [InterfaceType(ComInterfaceType.InterfaceIsIInspectable)]
     interface IDesktopMediaControls {
-        SystemMediaTransportControls GetForWindow(IntPtr window,[In] ref Guid interfaceId);
+        [PreserveSig]
+        int GetForWindow(IntPtr window,[In] ref Guid interfaceId,[MarshalAs(UnmanagedType.IInspectable)] out object instance);
     }
 
     sealed class SystemPlayback : IDisposable {
+        [DllImport("combase.dll",CharSet=CharSet.Unicode,ExactSpelling=true)]
+        static extern int WindowsCreateString(string value,uint length,out IntPtr handle);
+        [DllImport("combase.dll",ExactSpelling=true)]
+        static extern int WindowsDeleteString(IntPtr handle);
+        [DllImport("combase.dll",ExactSpelling=true)]
+        static extern int RoGetActivationFactory(IntPtr name,ref Guid iid,out IntPtr factory);
+
+        static SystemMediaTransportControls ForWindow(IntPtr window) {
+            const string name="Windows.Media.SystemMediaTransportControls";
+            IntPtr hstring,factory=IntPtr.Zero;
+            Marshal.ThrowExceptionForHR(WindowsCreateString(name,(uint)name.Length,out hstring));
+            try {
+                Guid interopId=typeof(IDesktopMediaControls).GUID;
+                Marshal.ThrowExceptionForHR(RoGetActivationFactory(hstring,ref interopId,out factory));
+                var interop=(IDesktopMediaControls)Marshal.GetObjectForIUnknown(factory);
+                var controlsId=new Guid("99FA3FF4-1742-42A6-902E-087D41F965EC");
+                object instance;
+                Marshal.ThrowExceptionForHR(interop.GetForWindow(window,ref controlsId,out instance));
+                return (SystemMediaTransportControls)instance;
+            } finally {
+                if(factory!=IntPtr.Zero) Marshal.Release(factory);
+                WindowsDeleteString(hstring);
+            }
+        }
+
+        public string Backend { get; private set; }
         readonly MediaPlayer player;
         readonly SystemMediaTransportControls controls;
         string title,artist,album;
@@ -415,10 +455,11 @@ namespace CiaoNowPlaying {
 
         public SystemPlayback(IntPtr window) {
             try {
-                var factory=(IDesktopMediaControls)System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeMarshal.GetActivationFactory(typeof(SystemMediaTransportControls));
-                var controlId=typeof(SystemMediaTransportControls).GUID;
-                controls=factory.GetForWindow(window,ref controlId);
-            } catch(Exception) { } // Older or restricted desktop hosts may need the MediaPlayer projection.
+                controls=ForWindow(window);
+                Backend="desktop window";
+            } catch(Exception ex) {
+                Backend="MediaPlayer fallback (desktop 0x"+ex.HResult.ToString("X8",CultureInfo.InvariantCulture)+")";
+            }
             try {
                 if(controls==null) {
                     player=new MediaPlayer();
@@ -444,7 +485,9 @@ namespace CiaoNowPlaying {
 
         async Task UpdateCore(Track track,Bitmap image,bool play,bool pause,bool previous,bool next) {
             if(track==null || String.IsNullOrWhiteSpace(track.Title)) { Clear(); return; }
-            if(!active || title!=track.Title || artist!=track.Artist || album!=track.Album || priorArtwork!=image) {
+            bool wasActive=active;
+            if(!active) { controls.IsEnabled=true; active=true; }
+            if(!wasActive || title!=track.Title || artist!=track.Artist || album!=track.Album || priorArtwork!=image) {
                 var replacement=image==null?null:await EncodeThumbnail(image);
                 if(disposed) { if(replacement!=null) replacement.Dispose(); return; }
                 try {
@@ -455,19 +498,19 @@ namespace CiaoNowPlaying {
                     updater.MusicProperties.Artist=track.Artist;
                     updater.MusicProperties.AlbumTitle=track.Album;
                     if(replacement!=null) updater.Thumbnail=RandomAccessStreamReference.CreateFromStream(replacement);
-                    updater.Update();
+                    if(!updater.Update()) throw new InvalidOperationException("Windows rejected the media display update.");
                 } catch { if(replacement!=null) replacement.Dispose(); throw; }
                 if(stream!=null) stream.Dispose();
                 stream=replacement;
                 title=track.Title; artist=track.Artist; album=track.Album; priorArtwork=image;
             }
-            if(!active || play!=canPlay || pause!=canPause || previous!=canPrevious || next!=canNext) {
+            if(!wasActive || play!=canPlay || pause!=canPause || previous!=canPrevious || next!=canNext) {
                 controls.IsPlayEnabled=canPlay=play;
                 controls.IsPauseEnabled=canPause=pause;
                 controls.IsPreviousEnabled=canPrevious=previous;
                 controls.IsNextEnabled=canNext=next;
             }
-            if(!active || state!=track.State) controls.PlaybackStatus=state=track.State;
+            if(!wasActive || state!=track.State) controls.PlaybackStatus=state=track.State;
             double position=track.CurrentPosition;
             if(track.Duration>0 && position>=0) {
                 controls.UpdateTimelineProperties(new SystemMediaTransportControlsTimelineProperties {
@@ -477,7 +520,6 @@ namespace CiaoNowPlaying {
             } else {
                 controls.UpdateTimelineProperties(new SystemMediaTransportControlsTimelineProperties());
             }
-            if(!active) { controls.IsEnabled=true; active=true; }
         }
 
         static async Task<IRandomAccessStream> EncodeThumbnail(Bitmap image) {
@@ -708,11 +750,10 @@ namespace CiaoNowPlaying {
     }
 
     sealed class NowPlayingWindow : Form {
-        readonly string channel;
         readonly Process parent;
         readonly Label status=new Label(), title=new Label(), artist=new Label(), album=new Label(), time=new Label(), placeholder=new Label();
         readonly PictureBox cover=new PictureBox();
-        readonly Button airplay=new Button(), bluetooth=new Button(), connect=new Button(), disconnect=new Button();
+        readonly Button airplay=new Button(), bluetooth=new Button(), connect=new Button(), disconnect=new Button(), diagnostics=new Button();
         readonly Button play=new Button(), pause=new Button(), previous=new Button(), next=new Button();
         readonly ComboBox devices=new ComboBox();
         readonly CheckBox publish=new CheckBox(),rememberCover=new CheckBox();
@@ -733,22 +774,23 @@ namespace CiaoNowPlaying {
         byte[] sourceArt;
         Bitmap image;
         int mode,generation;
-        bool connected;
-        string pendingError;
+        bool connected,allowClose;
+        string pendingError,mediaDiagnostics="No active Windows session",artDiagnostics="No AirPlay track";
+        long nextMediaCheck;
+        const string SettingsKey=@"Software\Ciao\Playback";
         long nextTimeline;
         readonly Color muted=Color.FromArgb(188,185,185);
 
         public NowPlayingWindow(int parentId,string channel) {
-            this.channel=channel;
             parent=Process.GetProcessById(parentId);
-            Text="Ciao Now Playing"; ClientSize=new Size(640,470);
+            Text="Ciao Playback Settings"; ClientSize=new Size(640,470);
             StartPosition=FormStartPosition.CenterScreen; AutoScaleMode=AutoScaleMode.Font;
             FormBorderStyle=FormBorderStyle.FixedDialog; MaximizeBox=false;
             BackColor=Color.FromArgb(25,24,30); ForeColor=Color.White;
             Font=new Font("Segoe UI",10);
-            var heading=new Label { Text="Now Playing",Font=new Font("Segoe UI",20,FontStyle.Bold) };
+            var heading=new Label { Text="Playback settings",Font=new Font("Segoe UI",20,FontStyle.Bold) };
             heading.SetBounds(24,15,580,45);
-            AddButton(airplay,"Play audio through Ciao",24,67,287);
+            AddButton(airplay,"Back to playback settings",24,67,287);
             AddButton(bluetooth,"Keep audio on iPhone",329,67,287);
             devices.SetBounds(24,115,350,30);
             devices.DropDownStyle=ComboBoxStyle.DropDownList;
@@ -788,11 +830,23 @@ namespace CiaoNowPlaying {
                 ResetCoverLookup();
                 Tick();
             };
+            AddButton(diagnostics,"Copy playback diagnostics",24,207,263);
+            diagnostics.Click+=delegate {
+                try {
+                    Clipboard.SetText("Ciao Now Playing\r\nArtwork: "+artDiagnostics+"\r\nWindows media: "+mediaDiagnostics+
+                        "\r\nLocal wallpaper feed: "+(wallpaper!=null?"published":"inactive"));
+                } catch(ExternalException) { status.Text="Ciao could not access the clipboard. Try again."; }
+            };
             Controls.AddRange(new Control[]{heading,devices,status,cover,placeholder,title,artist,album,time,publish,coverSource,rememberCover});
+            placeholder.BringToFront();
+            try {
+                using(var key=Registry.CurrentUser.OpenSubKey(SettingsKey))
+                    publish.Checked=key==null || !Object.Equals(key.GetValue("ShareNowPlaying"),0);
+            } catch(Exception) { publish.Checked=true; }
             airplay.Click+=delegate { ChooseAirPlay(); };
             bluetooth.Click+=async delegate { await ChooseBluetooth(); };
             connect.Click+=async delegate { await Connect(); };
-            disconnect.Click+=delegate { ChooseOff(); };
+            disconnect.Click+=delegate { ChooseAirPlay(); };
             previous.Click+=async delegate { await Send(4); };
             play.Click+=async delegate { await Send(0); };
             pause.Click+=async delegate { await Send(1); };
@@ -800,8 +854,14 @@ namespace CiaoNowPlaying {
             publish.CheckedChanged+=delegate {
                 ClearSharing();
                 pendingError=null;
+                try {
+                    using(var key=Registry.CurrentUser.CreateSubKey(SettingsKey))
+                        key.SetValue("ShareNowPlaying",publish.Checked?1:0,RegistryValueKind.DWord);
+                } catch(Exception) { pendingError="Ciao could not save this sharing preference."; }
             };
-            ChooseOff();
+            try { reader=new AirPlayReader(channel); }
+            catch(Exception) { pendingError="The AirPlay details channel is unavailable."; }
+            ChooseAirPlay();
             timer.Interval=250;
             timer.Tick+=delegate { Tick(); };
             timer.Start();
@@ -822,13 +882,35 @@ namespace CiaoNowPlaying {
             catch(InvalidOperationException) { }
         }
 
-        void ChooseOff() {
-            EndSource();
-            mode=0;
-            status.Text="Choose how to get playback details from your iPhone.";
-            devices.Visible=connect.Visible=false;
-            disconnect.Enabled=false;
-            Display(null);
+        void LayoutPlaybackSettings(bool showBluetooth) {
+            ClientSize=new Size(640,showBluetooth?470:256);
+            airplay.Visible=devices.Visible=connect.Visible=disconnect.Visible=showBluetooth;
+            play.Visible=pause.Visible=previous.Visible=next.Visible=showBluetooth;
+            cover.Visible=title.Visible=artist.Visible=album.Visible=time.Visible=coverSource.Visible=showBluetooth;
+            placeholder.Visible=showBluetooth && image==null;
+            publish.Top=showBluetooth?411:106;
+            rememberCover.Top=showBluetooth?439:135;
+            status.Top=showBluetooth?153:161;
+            diagnostics.Visible=!showBluetooth;
+        }
+
+        public void OpenSettings() {
+            Show();
+            WindowState=FormWindowState.Normal;
+            Activate();
+        }
+
+        protected override void WndProc(ref Message message) {
+            if(message.Msg==0x8101) { OpenSettings(); return; }
+            base.WndProc(ref message);
+        }
+
+        protected override void OnFormClosing(FormClosingEventArgs args) {
+            if(!allowClose && args.CloseReason==CloseReason.UserClosing) {
+                args.Cancel=true;
+                Hide();
+            }
+            base.OnFormClosing(args);
         }
 
         void EndSource() {
@@ -839,7 +921,6 @@ namespace CiaoNowPlaying {
             ams=null;
             ClearSharing();
             if(previousConnection!=null) DisposeBluetooth(previousConnection);
-            if(reader!=null) { reader.Dispose(); reader=null; }
         }
 
         static void DisposeBluetooth(AmsConnection connection) {
@@ -850,16 +931,14 @@ namespace CiaoNowPlaying {
         void ChooseAirPlay() {
             EndSource();
             mode=1;
-            devices.Visible=connect.Visible=false;
-            disconnect.Enabled=true;
-            try { reader=new AirPlayReader(channel); }
-            catch(Exception) { pendingError="Ciao could not read AirPlay details. Close this window and open it again."; }
+            LayoutPlaybackSettings(false);
             Tick();
         }
 
         async Task ChooseBluetooth() {
             EndSource();
             mode=2;
+            LayoutPlaybackSettings(true);
             devices.Items.Clear(); devices.Enabled=true; devices.Visible=connect.Visible=true;
             connect.Enabled=false; disconnect.Enabled=true;
             int selectionGeneration=generation;
@@ -930,26 +1009,28 @@ namespace CiaoNowPlaying {
         }
 
         void Tick() {
-            if(parent.HasExited) { Close(); return; }
-            Track current=null;
-            if(mode==1) {
-                if(reader!=null) {
-                    try { current=reader.Read(); }
-                    catch(Exception) {
-                        reader.Dispose(); reader=null;
-                        pendingError="The AirPlay details channel closed. Open Now Playing again.";
-                    }
+            if(parent.HasExited) { allowClose=true; Close(); return; }
+            Track air=null;
+            if(reader!=null) {
+                try { air=reader.Read(); }
+                catch(Exception) {
+                    reader.Dispose(); reader=null;
+                    pendingError="The AirPlay details channel closed.";
                 }
-                if(pendingError==null) status.Text=current==null
-                    ?"Choose Ciao as the audio output on your iPhone. Screen Mirroring uses a separate connection."
-                    :String.IsNullOrWhiteSpace(current.Title)
-                    ?"AirPlay audio connected. This app has not sent track information."
-                    :current.State==MediaPlaybackStatus.Playing?"AirPlay audio through Ciao.":"AirPlay connected. No recent audio packets.";
-            } else if(mode==2 && connected && ams!=null) {
-                current=ams.Track;
-                status.Text=String.IsNullOrWhiteSpace(current.Title)
-                    ?"Bluetooth connected. Play something on the iPhone to see details."
-                    :"Bluetooth playback details. Audio stays on the iPhone.";
+            }
+            if(air!=null && air.State==MediaPlaybackStatus.Playing && mode==2) {
+                ChooseAirPlay();
+                return;
+            }
+            Track current=air;
+            if(mode==1) {
+                status.Text=air==null?"Choose Ciao in the iPhone’s AirPlay audio picker."
+                    :"AirPlay audio connected. Control playback from the iPhone.";
+                if(air!=null && air.State==MediaPlaybackStatus.Stopped) current=null;
+                if(current!=null && String.IsNullOrWhiteSpace(current.Title)) current.Title="AirPlay audio";
+            } else {
+                current=connected && ams!=null?ams.Track:null;
+                if(current!=null) status.Text="Bluetooth playback details. Audio stays on the iPhone.";
             }
             Display(current);
         }
@@ -990,13 +1071,20 @@ namespace CiaoNowPlaying {
                 sourceArt=art;
                 var replacement=Artwork.Decode(art);
                 cover.Image=replacement;
-                placeholder.Visible=replacement==null;
+                placeholder.Visible=mode==2 && replacement==null;
                 if(image!=null) image.Dispose();
                 image=replacement;
             }
-            string artworkSource=image==null?null:mode==2?"airplay-cache-metadata-match":"airplay";
+            string artworkSource=image==null?null:mode==2?"airplay-cache-metadata-match":
+                current.ArtKind==2?"airplay-adjacent-cover":"airplay";
             coverSource.Text=artworkSource==null?"":mode==2?"Saved · metadata match":"From AirPlay";
-            if(mode==1 && rememberCover.Checked && image!=null && key!=null &&
+            artDiagnostics=current==null?"No active track":
+                current.Art!=null?(image!=null?"Image decoded ("+current.Art.Length+" bytes, "+artworkSource+")":
+                    "Image received ("+current.Art.Length+" bytes) but format, dimensions or decoding failed"):
+                current.ArtStatus==1?"Image received without a matching track identifier":
+                current.ArtStatus==2?"Sender supplied an empty cover":
+                current.ArtStatus==4?"Image exceeded the size limit":"No cover received for this track";
+            if(mode==1 && artworkSource=="airplay" && rememberCover.Checked && key!=null &&
                (lastSavedAirPlayCover!=art || lastSavedKey!=key || !CoverCache.MatchingDuration(lastSavedDuration,current.Duration))) {
                 lastSavedAirPlayCover=art; lastSavedKey=key; lastSavedDuration=current.Duration;
                 try { coverCache.Remember(key,current.Duration,image); }
@@ -1031,11 +1119,16 @@ namespace CiaoNowPlaying {
                             publishing.Command+=SystemCommand;
                         }
                         // SMTC has no artwork provenance field. Only publish live artwork there.
-                        await publishing.Update(current,mode==1?image:null,play.Enabled,pause.Enabled,previous.Enabled,next.Enabled);
+                        await publishing.Update(current,artworkSource=="airplay"?image:null,play.Enabled,pause.Enabled,previous.Enabled,next.Enabled);
+                        if(publishing==systemPlayback && Stopwatch.GetTimestamp()>=nextMediaCheck) {
+                            nextMediaCheck=Stopwatch.GetTimestamp()+5*Stopwatch.Frequency;
+                            CheckVisibility(publishing,current.Title);
+                        }
                     } catch(Exception) {
                         if(systemPlayback==publishing) {
                             ClearSystem();
                             systemUnavailable=true;
+                            mediaDiagnostics="Windows rejected session publication";
                         }
                     }
                 }
@@ -1044,6 +1137,22 @@ namespace CiaoNowPlaying {
                 else if(wallpaperUnavailable) pendingError="Local wallpaper sharing is unavailable. Windows media controls are still enabled.";
             }
             if(pendingError!=null) status.Text=pendingError;
+        }
+
+        async void CheckVisibility(SystemPlayback publisher,string trackTitle) {
+            string result;
+            try {
+                var manager=await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().AsManagedTask();
+                result="Submitted via "+publisher.Backend+"; Windows has not listed it";
+                foreach(var session in manager.GetSessions()) {
+                    if(!String.Equals(session.SourceAppUserModelId,Program.AppId,StringComparison.OrdinalIgnoreCase)) continue;
+                    var track=await session.TryGetMediaPropertiesAsync().AsManagedTask();
+                    if(track.Title==trackTitle) { result="Listed by Windows via "+publisher.Backend; break; }
+                }
+            } catch(Exception ex) {
+                result="Could not enumerate Windows sessions (0x"+ex.HResult.ToString("X8",CultureInfo.InvariantCulture)+")";
+            }
+            if(systemPlayback==publisher) mediaDiagnostics=result;
         }
 
         static string Progress(Track track) {
@@ -1065,6 +1174,8 @@ namespace CiaoNowPlaying {
             ClearWallpaper();
             nextTimeline=0;
             systemUnavailable=wallpaperUnavailable=false;
+            mediaDiagnostics="No active Windows session";
+            nextMediaCheck=0;
         }
 
         void ClearWallpaper() {
@@ -1084,6 +1195,7 @@ namespace CiaoNowPlaying {
         protected override void OnFormClosed(FormClosedEventArgs args) {
             timer.Dispose();
             EndSource();
+            if(reader!=null) reader.Dispose();
             cover.Image=null;
             if(image!=null) image.Dispose();
             parent.Dispose();
@@ -1095,12 +1207,39 @@ namespace CiaoNowPlaying {
         [DllImport("shell32.dll",CharSet=CharSet.Unicode)]
         static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
 
-        public static void Run(int parent,string channel) {
-            // Give media-session consumers a stable identity where Windows
-            // recognizes explicit desktop AppUserModelIDs.
-            SetCurrentProcessExplicitAppUserModelID("Tiwa.Ciao.NowPlaying");
+        public const string AppId="Tiwa.Ciao.NowPlaying";
+
+        [STAThread]
+        public static int Main(string[] args) {
+            try {
+                if(args.Length==1 && args[0]=="-ValidateOnly") { Validate(); return 0; }
+                if(args.Length==2 && args[0]=="-ProbePublisher") return RunProbePublisher(args[1]);
+                int parent=0;
+                string channel=null;
+                bool settings=false;
+                for(int index=0;index<args.Length;++index) {
+                    if(args[index]=="-ParentProcessId" && index+1<args.Length) Int32.TryParse(args[++index],out parent);
+                    else if(args[index]=="-Channel" && index+1<args.Length) channel=args[++index];
+                    else if(args[index]=="-ShowSettings") settings=true;
+                    else return 2;
+                }
+                if(parent<=0 || String.IsNullOrEmpty(channel) ||
+                   !channel.StartsWith(@"Local\Ciao.NowPlaying.",StringComparison.Ordinal)) return 2;
+                Run(parent,channel,settings);
+                return 0;
+            } catch(Exception) { return 1; }
+        }
+
+        public static void Run(int parent,string channel,bool showSettings) {
+            SetCurrentProcessExplicitAppUserModelID(AppId);
             Application.EnableVisualStyles();
-            using(var window=new NowPlayingWindow(parent,channel)) Application.Run(window);
+            using(var window=new NowPlayingWindow(parent,channel))
+            using(var context=new ApplicationContext(window)) {
+                var handle=window.Handle; // Top-level HWND for the desktop SMTC registration.
+                if(showSettings) window.OpenSettings();
+                Application.Run(context);
+                GC.KeepAlive(handle);
+            }
         }
 
         static async Task<GlobalSystemMediaTransportControlsSession> FindProbeSession(
@@ -1112,57 +1251,84 @@ namespace CiaoNowPlaying {
             return null;
         }
 
-        static async Task<string> CheckSystemSession(IntPtr window) {
-            var manager=await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().AsManagedTask();
-            string title="Ciao Now Playing validation "+Guid.NewGuid().ToString("N");
-            using(var artwork=new Bitmap(12,12))
-            using(var session=new SystemPlayback(window)) {
-                var track=new Track {
-                    Title=title,Artist="Ciao test artist",Album="Ciao test album",
-                    Position=12,Duration=85,State=MediaPlaybackStatus.Paused
+        static int RunProbePublisher(string title) {
+            SetCurrentProcessExplicitAppUserModelID(AppId);
+            int exit=1;
+            using(var window=new Form { Text="Ciao media validation",ShowInTaskbar=false })
+            using(var context=new ApplicationContext(window))
+            using(var timer=new System.Windows.Forms.Timer { Interval=100 })
+            using(var session=new SystemPlayback(window.Handle))
+            using(var artwork=new Bitmap(12,12)) {
+                timer.Tick+=async delegate {
+                    timer.Stop();
+                    try {
+                        var track=new Track {
+                            Title=title,Artist="Synthetic artist",Album="Synthetic album",
+                            Position=12,Duration=85,State=MediaPlaybackStatus.Playing
+                        };
+                        await session.Update(track,artwork,true,true,false,false);
+                        await Task.Delay(7500);
+                        session.Clear();
+                        exit=0;
+                    } catch(Exception) { }
+                    finally { context.ExitThread(); }
                 };
-                await session.Update(track,artwork,true,true,false,false);
+                timer.Start();
+                Application.Run(context);
+            }
+            return exit;
+        }
+
+        static async Task<string> CheckSystemSession(string executable) {
+            var manager=await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().AsManagedTask();
+            string title="Ciao-Playback-Probe-"+Guid.NewGuid().ToString("N");
+            using(var process=Process.Start(new ProcessStartInfo(executable,"-ProbePublisher "+title) {UseShellExecute=false})) {
                 GlobalSystemMediaTransportControlsSession observed=null;
-                for(int check=0; check<16 && observed==null; ++check) {
+                for(int check=0;check<24 && observed==null;++check) {
                     await Task.Delay(250);
+                    if(process.HasExited) throw new InvalidOperationException("The Ciao publisher exited during the media-session probe.");
                     observed=await FindProbeSession(manager,title);
                 }
-                if(observed==null) throw new InvalidOperationException("Windows did not enumerate the Ciao SMTC session.");
+                if(observed==null) throw new InvalidOperationException("Windows did not enumerate the background Ciao SMTC session.");
                 var media=await observed.TryGetMediaPropertiesAsync().AsManagedTask();
                 var timeline=observed.GetTimelineProperties();
-                if(media.Artist!=track.Artist || media.AlbumTitle!=track.Album || media.Thumbnail==null ||
-                   observed.GetPlaybackInfo().PlaybackStatus!=GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused ||
-                   Math.Abs(timeline.Position.TotalSeconds-12)>1 || Math.Abs(timeline.EndTime.TotalSeconds-85)>1)
+                if(media.Artist!="Synthetic artist" || media.AlbumTitle!="Synthetic album" || media.Thumbnail==null ||
+                   observed.GetPlaybackInfo().PlaybackStatus!=GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing ||
+                   Math.Abs(timeline.Position.TotalSeconds-12)>2 || Math.Abs(timeline.EndTime.TotalSeconds-85)>1)
                     throw new InvalidOperationException("Windows SMTC did not expose Ciao's metadata, thumbnail, status and timeline.");
-                string appId=observed.SourceAppUserModelId;
-                session.Clear();
-                for(int check=0; check<16; ++check) {
+                using(var thumbnail=await media.Thumbnail.OpenReadAsync().AsManagedTask()) {
+                    if(thumbnail.Size==0) throw new InvalidOperationException("The Windows media thumbnail was empty.");
+                }
+                for(int check=0;check<44;++check) {
                     await Task.Delay(250);
                     if(await FindProbeSession(manager,title)==null)
-                        return "PASS: Windows enumerated and cleared Ciao's SMTC test session (source app ID "+appId+").";
+                        return "PASS: Windows enumerated and cleared the background Ciao media session.";
                 }
-                throw new InvalidOperationException("Windows still exposed the cleared Ciao SMTC session.");
+                throw new InvalidOperationException("Windows still exposed the cleared Ciao media session.");
             }
         }
 
-        public static string ProbeSystemMedia() {
-            SetCurrentProcessExplicitAppUserModelID("Tiwa.Ciao.NowPlaying");
+        public static string ProbeSystemMedia(string executable) {
             string result=null;
             Exception failure=null;
-            using(var window=new Form { Text="Ciao Now Playing media integration check",ShowInTaskbar=false }) {
-                window.Shown+=async delegate {
-                    try { result=await CheckSystemSession(window.Handle); }
+            using(var window=new Form { ShowInTaskbar=false })
+            using(var context=new ApplicationContext(window))
+            using(var starter=new System.Windows.Forms.Timer { Interval=100 })
+            using(var timeout=new System.Windows.Forms.Timer { Interval=20000 }) {
+                var handle=window.Handle;
+                starter.Tick+=async delegate {
+                    starter.Stop();
+                    try { result=await CheckSystemSession(executable); }
                     catch(Exception ex) { failure=ex; }
-                    finally { window.Close(); }
+                    finally { context.ExitThread(); }
                 };
-                using(var timeout=new System.Windows.Forms.Timer { Interval=15000 }) {
-                    timeout.Tick+=delegate {
-                        failure=new TimeoutException("Windows SMTC did not respond to the test within 15 seconds.");
-                        window.Close();
-                    };
-                    timeout.Start();
-                    Application.Run(window);
-                }
+                timeout.Tick+=delegate {
+                    failure=new TimeoutException("Windows SMTC did not respond within 20 seconds.");
+                    context.ExitThread();
+                };
+                starter.Start(); timeout.Start();
+                Application.Run(context);
+                GC.KeepAlive(handle);
             }
             if(failure!=null) throw failure;
             return result;
@@ -1273,11 +1439,11 @@ namespace CiaoNowPlaying {
             using(var file=MemoryMappedFile.CreateNew(name,AirPlayReader.ArtOffset+AirPlayReader.MaxArt))
             using(var writer=file.CreateViewAccessor())
             using(var reader=new AirPlayReader(name)) {
-                writer.Write(0,1); writer.Write(4,2); writer.Write(8,1);
+                writer.Write(0,2); writer.Write(4,2); writer.Write(8,1);
                 writer.Write(12,Environment.TickCount);
                 writer.Write(16,2000); writer.Write(20,10000);
                 var nameBytes=Encoding.UTF8.GetBytes("AirPlay test");
-                writer.WriteArray(32,nameBytes,0,nameBytes.Length);
+                writer.WriteArray(44,nameBytes,0,nameBytes.Length);
                 var audio=reader.Read();
                 if(audio.Title!="AirPlay test" || audio.Position!=2 || audio.Duration!=10 || audio.Art!=null)
                     throw new InvalidOperationException("AirPlay snapshot could not be read");

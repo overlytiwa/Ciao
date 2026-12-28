@@ -79,6 +79,15 @@ typedef enum reset_type_e {
     RESET_TYPE_RTP_TO_HLS_TEARDOWN
 } reset_type_t;
 
+typedef struct {
+    const char *text[3], *identifier;
+    const void *artwork;
+    uint64_t artwork_size;
+    double elapsed, duration, rate;
+    int state;
+    bool replace, has_artwork;
+} raop_now_playing_t;
+
 struct raop_callbacks_s {
     void* cls;
 
@@ -101,12 +110,13 @@ struct raop_callbacks_s {
     void  (*video_flush)(void *cls);
     double (*audio_set_client_volume)(void *cls);
     void  (*audio_set_volume)(void *cls, float volume);
-    void  (*audio_set_metadata)(void *cls, const void *buffer, int buflen, int64_t rtp_timestamp);
-    void  (*audio_set_coverart)(void *cls, const void *buffer, int buflen, int64_t rtp_timestamp);
-    void  (*audio_stop_coverart_rendering) (void* cls);
+    void  (*audio_set_metadata)(void *cls, raop_ntp_t *session, const void *buffer, int buflen, int64_t rtp_timestamp, int64_t request_sequence);
+    void  (*audio_set_coverart)(void *cls, raop_ntp_t *session, const void *buffer, int buflen, int64_t rtp_timestamp, int64_t request_sequence);
+    void  (*audio_stop_coverart_rendering) (void* cls, raop_ntp_t *session);
+    void  (*audio_now_playing)(void *cls, raop_ntp_t *session, const raop_now_playing_t *info);
     void  (*audio_remote_control_id)(void *cls, const char *dacp_id, const char *active_remote_header);
-    void  (*audio_set_progress)(void *cls, uint32_t *start, uint32_t *curr, uint32_t *end);
-    void  (*audio_get_format)(void *cls, unsigned char *ct, unsigned short *spf, bool *usingScreen, bool *isMedia, uint64_t *audioFormat);
+    void  (*audio_set_progress)(void *cls, raop_ntp_t *session, uint32_t *start, uint32_t *curr, uint32_t *end);
+    void  (*audio_get_format)(void *cls, raop_ntp_t *session, unsigned char *ct, unsigned short *spf, bool *usingScreen, bool *isMedia, uint64_t *audioFormat);
     void  (*mirror_video_running)(void *cls, bool is_running);
     void  (*report_client_request) (void *cls, char *deviceid, char *model, char *name, bool *admit);
     void  (*display_pin) (void *cls, char * pin);

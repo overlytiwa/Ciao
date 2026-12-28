@@ -78,10 +78,10 @@ struct raop_rtp_s {
     int volume_changed;
     unsigned char *metadata;
     int metadata_len;
-    int64_t metadata_timestamp;
+    int64_t metadata_timestamp, metadata_sequence;
     unsigned char *coverart;
     int coverart_len;
-    int64_t coverart_timestamp;
+    int64_t coverart_timestamp, coverart_sequence;
     char *dacp_id;
     char *active_remote_header;
     uint32_t progress_start;
@@ -306,6 +306,7 @@ raop_rtp_process_events(raop_rtp_t *raop_rtp, void *cb_data)
     unsigned char *metadata = raop_rtp->metadata;
     int metadata_len = raop_rtp->metadata_len;
     int64_t metadata_timestamp = raop_rtp->metadata_timestamp;
+    int64_t metadata_sequence = raop_rtp->metadata_sequence;
     raop_rtp->metadata = NULL;
     raop_rtp->metadata_len = 0;
 
@@ -313,6 +314,7 @@ raop_rtp_process_events(raop_rtp_t *raop_rtp, void *cb_data)
     unsigned char *coverart = raop_rtp->coverart;
     int coverart_len = raop_rtp->coverart_len;
     int64_t coverart_timestamp = raop_rtp->coverart_timestamp;
+    int64_t coverart_sequence = raop_rtp->coverart_sequence;
     raop_rtp->coverart = NULL;
     raop_rtp->coverart_len = 0;
 
@@ -348,7 +350,7 @@ raop_rtp_process_events(raop_rtp_t *raop_rtp, void *cb_data)
 
     if (metadata != NULL) {
         if (raop_rtp->callbacks.audio_set_metadata) {
-            raop_rtp->callbacks.audio_set_metadata(raop_rtp->callbacks.cls, metadata, metadata_len, metadata_timestamp);
+            raop_rtp->callbacks.audio_set_metadata(raop_rtp->callbacks.cls, raop_rtp->ntp, metadata, metadata_len, metadata_timestamp, metadata_sequence);
         }
         free(metadata);
         metadata = NULL;
@@ -356,7 +358,7 @@ raop_rtp_process_events(raop_rtp_t *raop_rtp, void *cb_data)
 
     if (coverart != NULL) {
         if (raop_rtp->callbacks.audio_set_coverart) {
-            raop_rtp->callbacks.audio_set_coverart(raop_rtp->callbacks.cls, coverart, coverart_len, coverart_timestamp);
+            raop_rtp->callbacks.audio_set_coverart(raop_rtp->callbacks.cls, raop_rtp->ntp, coverart, coverart_len, coverart_timestamp, coverart_sequence);
         }
         free(coverart);
         coverart = NULL;
@@ -373,7 +375,7 @@ raop_rtp_process_events(raop_rtp_t *raop_rtp, void *cb_data)
 
     if (progress_changed) {
         if (raop_rtp->callbacks.audio_set_progress) {
-            raop_rtp->callbacks.audio_set_progress(raop_rtp->callbacks.cls, &progress_start, &progress_curr, &progress_end);
+            raop_rtp->callbacks.audio_set_progress(raop_rtp->callbacks.cls, raop_rtp->ntp, &progress_start, &progress_curr, &progress_end);
         }
     }
     return 0;
@@ -751,7 +753,7 @@ raop_rtp_set_volume(raop_rtp_t *raop_rtp, float volume)
 }
 
 void
-raop_rtp_set_metadata(raop_rtp_t *raop_rtp, const char *data, int datalen, int64_t rtp_timestamp)
+raop_rtp_set_metadata(raop_rtp_t *raop_rtp, const char *data, int datalen, int64_t rtp_timestamp, int64_t request_sequence)
 {
     assert(raop_rtp);
 
@@ -770,26 +772,27 @@ raop_rtp_set_metadata(raop_rtp_t *raop_rtp, const char *data, int datalen, int64
     raop_rtp->metadata = metadata;
     raop_rtp->metadata_len = datalen;
     raop_rtp->metadata_timestamp = rtp_timestamp;
+    raop_rtp->metadata_sequence = request_sequence;
     MUTEX_UNLOCK(raop_rtp->run_mutex);
 }
 
 void
-raop_rtp_set_coverart(raop_rtp_t *raop_rtp, const char *data, int datalen, int64_t rtp_timestamp)
+raop_rtp_set_coverart(raop_rtp_t *raop_rtp, const char *data, int datalen, int64_t rtp_timestamp, int64_t request_sequence)
 {
     assert(raop_rtp);
 
-    if (datalen <= 0) {
-        return;
-    }
-    unsigned char *coverart = (unsigned char *) malloc(datalen);
-    assert(coverart);
-    memcpy(coverart, data, datalen);
+    /* Preserve an explicit empty cover and a size-limit rejection as events. */
+    if (datalen < -1 || datalen > 6 * 1024 * 1024 || (datalen > 0 && !data)) return;
+    unsigned char *coverart = (unsigned char *) malloc(datalen > 0 ? (size_t)datalen : 1);
+    if (!coverart) return;
+    if (datalen > 0) memcpy(coverart, data, (size_t)datalen);
 
-    /* Set coverart in thread instead */
     MUTEX_LOCK(raop_rtp->run_mutex);
+    free(raop_rtp->coverart);
     raop_rtp->coverart = coverart;
     raop_rtp->coverart_len = datalen;
     raop_rtp->coverart_timestamp = rtp_timestamp;
+    raop_rtp->coverart_sequence = request_sequence;
     MUTEX_UNLOCK(raop_rtp->run_mutex);
 }
 
@@ -880,7 +883,7 @@ raop_rtp_stop(raop_rtp_t *raop_rtp)
     raop_rtp->joined = 1;
     MUTEX_UNLOCK(raop_rtp->run_mutex);
     if (raop_rtp->callbacks.audio_stop_coverart_rendering)
-        raop_rtp->callbacks.audio_stop_coverart_rendering(raop_rtp->callbacks.cls);
+        raop_rtp->callbacks.audio_stop_coverart_rendering(raop_rtp->callbacks.cls, raop_rtp->ntp);
 }
 
 int

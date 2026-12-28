@@ -1172,7 +1172,7 @@ namespace uxplay
         CheckMenuRadioItem(modes,300,302,300+static_cast<UINT>(view_mode.load()),MF_BYCOMMAND);
         AppendMenuW(menu,MF_POPUP,reinterpret_cast<UINT_PTR>(modes),L"Mode");
         AppendMenuW(menu,MF_STRING,306,L"Connect without a router...");
-        AppendMenuW(menu,MF_STRING,307,L"Now Playing...");
+        AppendMenuW(menu,MF_STRING,307,L"Playback settings...");
         AppendMenuW(menu,MF_STRING,303,L"Set up Wi-Fi control…");
         AppendMenuW(menu,MF_STRING,304,L"Wi-Fi control guide");
         AppendMenuW(menu,MF_STRING|(prefer_sdr.load()?MF_CHECKED:0U),305,L"Prefer SDR video (compatibility)");

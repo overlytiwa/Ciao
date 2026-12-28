@@ -29,6 +29,14 @@ int main() {
     auto progress=timing(start,start+44100u*3,start+44100u*90);
     require(progress && (*progress)[0]==3000 && (*progress)[1]==90000);
     require(!timing(90,80,100));
-    require(same_artwork_track(0,0) && same_artwork_track(0xffffffff,0xffffffff));
-    require(!same_artwork_track(-1,-1) && !same_artwork_track(100,101));
+    require(match_artwork({0,10},{0,11})==artwork_source::rtp);
+    require(match_artwork({100,10},{101,11})==artwork_source::none);
+    require(match_artwork({-1,10},{900,11})==artwork_source::adjacent);
+    require(match_artwork({-1,10},{-1,9})==artwork_source::none);
+    require(match_artwork({-1,10},{-1,12})==artwork_source::none);
+    require(match_artwork({-1,-1},{-1,-1})==artwork_source::none);
+    require(accepts_inline_cover(false,true,true,false,true));
+    require(accepts_inline_cover(true,false,false,false,false));
+    require(!accepts_inline_cover(false,false,false,false,false));
+    require(!accepts_inline_cover(true,true,false,false,true));
 }
