@@ -873,6 +873,8 @@ raop_rtp_stop(raop_rtp_t *raop_rtp)
     MUTEX_LOCK(raop_rtp->run_mutex);
     raop_rtp->joined = 1;
     MUTEX_UNLOCK(raop_rtp->run_mutex);
+    if (raop_rtp->callbacks.audio_stop_coverart_rendering)
+        raop_rtp->callbacks.audio_stop_coverart_rendering(raop_rtp->callbacks.cls);
 }
 
 int

@@ -30,6 +30,18 @@ for the administrator prompt. Reset Wi-Fi changes both. Join the new network
 on the iPhone after confirming a reset. If startup fails, Copy diagnostics
 copies service states and error codes without the Wi-Fi name or password.
 
+NOW PLAYING
+From Ciao's tray menu, select Now Playing.
+- Play audio through Ciao: select Ciao in the iPhone's AirPlay audio output
+  menu. Ciao shows track info, artwork and progress that the app sends.
+- Keep audio on iPhone: pair the phone in Windows Bluetooth settings, select
+  it in Ciao and click Connect. This needs Apple Media Service over Bluetooth
+  LE. The phone offers track details and supported controls. The placeholder
+  stays visible because Apple Media Service does not send artwork.
+- Share with Windows media controls and compatible wallpapers publishes Ciao's
+  media session while a track is available. Disconnect or close Now Playing
+  to clear it. Use the iPhone's audio output menu to end AirPlay audio.
+
 AIRPLAY VIDEO
 Choose AirPlay video in Ciao, then the AirPlay button inside the phone's
 video app. Compatible unprotected media can play. FairPlay-protected Apple

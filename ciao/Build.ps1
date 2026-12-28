@@ -20,6 +20,8 @@ if (!(Test-Path $InnoCompiler)) { throw 'Inno Setup 6 is required to produce Cia
 $WindowsPowerShell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 & $WindowsPowerShell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'direct_connection.ps1') -ValidateOnly
 if ($LASTEXITCODE) { throw 'Direct connection helper validation failed.' }
+& $WindowsPowerShell -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'now_playing.ps1') -ValidateOnly
+if ($LASTEXITCODE) { throw 'Now Playing helper validation failed.' }
 $Vendor = Join-Path $PSScriptRoot 'vendor'
 $Deps = Join-Path $CiaoWork 'deps-src'
 $Prefix = Join-Path $CiaoWork 'deps-prefix'

@@ -27,6 +27,7 @@ import uxplay_settings;
 import uxplay_crash_report;
 
 #include "ciao_display_color.h"
+#include "ciao_now_playing.h"
 
 namespace {
     using uxplay::media_source;
@@ -180,6 +181,8 @@ extern "C" int native_media_start(native_media_settings const *settings) {
         }
         case uxplay::tray_command::wireless_guide:
             show_wireless_guide(static_cast<HWND>(engine->window_handle()));break;
+        case uxplay::tray_command::now_playing:
+            ciao::now_playing::open_window(engine->window_handle());break;
         case uxplay::tray_command::direct_connection:
             show_direct_connection(static_cast<HWND>(engine->window_handle()));break;
         case uxplay::tray_command::pair_wireless: {
@@ -341,7 +344,7 @@ extern "C" void native_media_airplay_audio_packet(unsigned char const *data,int 
         engine->audio_packet(media_source::airplay,std::span<std::uint8_t const>{data,static_cast<std::size_t>(length)},local||remote?media_time(local,remote):now,now);
     }
 }
-extern "C" void native_media_airplay_audio_stop(void){if(url_active.load())return;if(auto *engine=ready.load())engine->audio_stop(media_source::airplay);}
+extern "C" void native_media_airplay_audio_stop(void){ciao::now_playing::clear();if(url_active.load())return;if(auto *engine=ready.load())engine->audio_stop(media_source::airplay);}
 extern "C" void native_media_set_volume(double gain){if(auto *engine=ready.load())engine->set_volume(media_source::airplay,gain);}
 // The discovery responder itself filters the Apple USB network adapter.
 // USB network monitoring and the updater remain omitted. Optional input

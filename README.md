@@ -107,6 +107,38 @@ by a user on an iPhone 12 with iOS 27.2.1. Other iOS releases can behave differe
 This is an independent developer-service implementation, not Apple's Mac-only
 iPhone Mirroring feature. Locking/restarting the phone can end the session.
 
+## Now Playing on Windows
+
+Right-click Ciao in the Windows notification area and choose **Now Playing…**.
+This is separate from Screen Mirroring. Choose how the iPhone should play audio.
+
+- **Play audio through Ciao** uses AirPlay audio. On the iPhone, open Control
+  Center and select **Ciao** from the audio output menu. Ciao shows the title,
+  artist, album, artwork and position when the sending app supplies them.
+  Ciao shows recent streaming activity. The AirPlay receiver currently leaves
+  play, pause and skip on the iPhone.
+- **Keep audio on iPhone** uses Bluetooth LE. Pair your iPhone in Windows
+  **Settings → Bluetooth & devices**, select the paired iPhone in Ciao and
+  click **Connect**. On the iPhone, choose **iPhone** as its audio output.
+  This mode needs Apple Media Service on the selected device. It can show
+  playback status, position and track details, and offers controls supported
+  by the active iPhone app. Apple Media Service lacks artwork, so Ciao shows a
+  placeholder. Ciao does not send track names to an artwork lookup service.
+
+Check **Share with Windows media controls and compatible wallpapers** to publish
+Ciao’s own media session while a track is available. A wallpaper can enumerate
+Windows media sessions and select Ciao instead of relying on the current player.
+The helper requests the desktop app identity `Tiwa.Ciao.NowPlaying`. The
+identifier reported by the Windows media-session API should be confirmed on the
+target installation. The session includes a thumbnail when Ciao has source
+artwork, and a timeline when the source gives Ciao position and duration.
+
+Closing Now Playing or clicking **Disconnect** stops sharing. In AirPlay mode
+this closes the details channel and leaves audio routing to the iPhone’s audio
+output menu. A Bluetooth disconnect clears the displayed track and removes
+Ciao’s Windows media session. Use Ciao Setup or keep `now_playing.ps1` and
+`now_playing.cs` beside the portable `Ciao.exe`.
+
 ## Mouse and keyboard
 
 | Action | Control |
