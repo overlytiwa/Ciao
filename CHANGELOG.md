@@ -4,7 +4,7 @@
 
 - Select Ciao from the iPhone’s AirPlay audio picker. Windows media controls and the local wallpaper feed update in the background.
 - Read binary-plist Now Playing updates as well as classic AirPlay track and image messages. Artwork still depends on what the iPhone app sends.
-- **Playback settings** in the Ciao tray contains sharing, local cover-cache consent, Bluetooth pairing and copyable diagnostics. AirPlay playback commands stay on the iPhone.
+- **Playback settings** in the Ciao tray contains sharing, local cover-cache consent, Bluetooth pairing and copyable diagnostics. Windows can stop the AirPlay connection. Play, pause and skip stay on the iPhone.
 - The package has a dedicated Windows media publisher. The Windows build tests the installed entry points and separately probes Windows media-session enumeration.
 
 This is a prerelease. Physical iPhone playback, cover delivery from individual apps, and the Ripple wallpaper on a desktop still require testing.

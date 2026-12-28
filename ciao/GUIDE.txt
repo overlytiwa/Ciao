@@ -33,7 +33,8 @@ copies service states and error codes without the Wi-Fi name or password.
 NOW PLAYING
 Select Ciao in the iPhone's AirPlay audio picker. Windows and local wallpaper
 sharing run in the background when enabled. Artwork appears when the sender
-supplies a matching cover. AirPlay playback commands stay on the iPhone.
+supplies a matching cover. Windows Stop disconnects AirPlay. Play, pause and
+skip stay on the iPhone.
 Open Playback settings from Ciao's tray to change sharing or copy diagnostics.
 To keep audio on the iPhone, pair in Windows Bluetooth settings and choose the
 phone explicitly in Ciao. Saved AirPlay covers are optional and labeled as

@@ -111,7 +111,7 @@ iPhone Mirroring feature. Locking/restarting the phone can end the session.
 
 Select **Ciao** in the iPhone’s ordinary AirPlay audio picker. Track details,
 playback state, progress and a cover update in the background when the sending
-app supplies them. AirPlay playback commands stay on the iPhone. The wallpaper
+app supplies them. Windows Stop disconnects AirPlay. Play, pause and skip stay on the iPhone. The wallpaper
 can read the [local Now Playing feed](ciao/NOW-PLAYING-FEED.md).
 
 Open **Playback settings…** from Ciao’s tray to turn off Windows and wallpaper

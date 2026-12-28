@@ -450,7 +450,7 @@ namespace CiaoNowPlaying {
         Bitmap priorArtwork;
         IRandomAccessStream stream;
         MediaPlaybackStatus state=MediaPlaybackStatus.Closed;
-        bool active,canPlay,canPause,canPrevious,canNext,updating,disposed;
+        bool active,canPlay,canPause,canPrevious,canNext,canStop,updating,disposed;
         public event Action<SystemMediaTransportControlsButton> Command;
 
         public SystemPlayback(IntPtr window) {
@@ -476,16 +476,23 @@ namespace CiaoNowPlaying {
             if(handler!=null) handler(args.Button);
         }
 
-        public async Task Update(Track track,Bitmap image,bool play,bool pause,bool previous,bool next) {
+        public async Task Update(Track track,Bitmap image,bool play,bool pause,bool previous,bool next,bool stop=false) {
             if(disposed || updating) return;
             updating=true;
-            try { await UpdateCore(track,image,play,pause,previous,next); }
+            try { await UpdateCore(track,image,play,pause,previous,next,stop); }
             finally { updating=false; }
         }
 
-        async Task UpdateCore(Track track,Bitmap image,bool play,bool pause,bool previous,bool next) {
+        async Task UpdateCore(Track track,Bitmap image,bool play,bool pause,bool previous,bool next,bool stop) {
             if(track==null || String.IsNullOrWhiteSpace(track.Title)) { Clear(); return; }
             bool wasActive=active;
+            if(!wasActive || play!=canPlay || pause!=canPause || previous!=canPrevious || next!=canNext || stop!=canStop) {
+                controls.IsPlayEnabled=canPlay=play;
+                controls.IsPauseEnabled=canPause=pause;
+                controls.IsPreviousEnabled=canPrevious=previous;
+                controls.IsNextEnabled=canNext=next;
+                controls.IsStopEnabled=canStop=stop;
+            }
             if(!active) { controls.IsEnabled=true; active=true; }
             if(!wasActive || title!=track.Title || artist!=track.Artist || album!=track.Album || priorArtwork!=image) {
                 var replacement=image==null?null:await EncodeThumbnail(image);
@@ -503,12 +510,6 @@ namespace CiaoNowPlaying {
                 if(stream!=null) stream.Dispose();
                 stream=replacement;
                 title=track.Title; artist=track.Artist; album=track.Album; priorArtwork=image;
-            }
-            if(!wasActive || play!=canPlay || pause!=canPause || previous!=canPrevious || next!=canNext) {
-                controls.IsPlayEnabled=canPlay=play;
-                controls.IsPauseEnabled=canPause=pause;
-                controls.IsPreviousEnabled=canPrevious=previous;
-                controls.IsNextEnabled=canNext=next;
             }
             if(!wasActive || state!=track.State) controls.PlaybackStatus=state=track.State;
             double position=track.CurrentPosition;
@@ -995,7 +996,17 @@ namespace CiaoNowPlaying {
         void SystemCommand(SystemMediaTransportControlsButton button) {
             var connection=ams;
             Post(async delegate {
-                if(connection!=ams || !publish.Checked || mode!=2) return;
+                if(!publish.Checked) return;
+                if(mode==1 && button==SystemMediaTransportControlsButton.Stop && systemPlayback!=null) {
+                    try {
+                        if(!parent.HasExited) {
+                            var info=new ProcessStartInfo(parent.MainModule.FileName,"--disconnect") { UseShellExecute=false };
+                            using(var command=Process.Start(info)) { }
+                        }
+                    } catch(Exception) { pendingError="Ciao could not disconnect this AirPlay session."; }
+                    return;
+                }
+                if(connection!=ams || mode!=2) return;
                 switch(button) {
                     case SystemMediaTransportControlsButton.Play: await Send(0); break;
                     case SystemMediaTransportControlsButton.Pause: await Send(1); break;
@@ -1117,7 +1128,7 @@ namespace CiaoNowPlaying {
                             publishing.Command+=SystemCommand;
                         }
                         // SMTC has no artwork provenance field. Only publish live artwork there.
-                        await publishing.Update(current,artworkSource=="airplay"?image:null,play.Enabled,pause.Enabled,previous.Enabled,next.Enabled);
+                        await publishing.Update(current,artworkSource=="airplay"?image:null,play.Enabled,pause.Enabled,previous.Enabled,next.Enabled,mode==1);
                         if(publishing==systemPlayback && Stopwatch.GetTimestamp()>=nextMediaCheck) {
                             nextMediaCheck=Stopwatch.GetTimestamp()+5*Stopwatch.Frequency;
                             CheckVisibility(publishing,current.Title);
@@ -1361,14 +1372,14 @@ namespace CiaoNowPlaying {
                     var data=await session.TryGetMediaPropertiesAsync().AsManagedTask();
                     var playback=session.GetPlaybackInfo();
                     if(data.Thumbnail==null || playback.PlaybackStatus!=GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing ||
-                       playback.Controls.IsPlayEnabled || playback.Controls.IsPauseEnabled ||
+                       playback.Controls.IsPlayEnabled || playback.Controls.IsPauseEnabled || !playback.Controls.IsStopEnabled ||
                        Math.Abs(session.GetTimelineProperties().EndTime.TotalSeconds-85)>1)
                         throw new InvalidOperationException("Windows did not preserve the active AirPlay media session and its capabilities.");
                     return;
                 }
                 await Task.Delay(250);
             }
-            throw new InvalidOperationException("Windows did not enumerate the ordinary AirPlay session with remote commands disabled.");
+            throw new InvalidOperationException("Windows did not enumerate the ordinary AirPlay session with Stop enabled.");
         }
 
         public static string ProbeAirPlayBackground(string executable) {
