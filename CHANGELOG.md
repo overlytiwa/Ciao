@@ -1,5 +1,18 @@
 # Ciao changelog
 
+## 1.5.0 (preview) - 2026-12-28
+
+Now Playing is available from the Ciao tray on Windows 11 x64.
+
+- **Play audio through Ciao** shows track details and progress over AirPlay. Artwork appears when the iPhone sends a cover that matches the track timestamp.
+- **Keep audio on iPhone** uses Apple Media Service on the Bluetooth LE device you select. It shows playback details and offers controls when the iPhone app supports them.
+- **Save AirPlay covers on this PC for Bluetooth** lets Ciao reuse previously received covers. Matching uses the title, artist, album and duration. Ciao labels saved matches, shows a placeholder when it has no reliable match, and clears the encrypted local cache when you turn the option off.
+- **Share with Windows media controls and local wallpapers** exposes a read-only feed with available track details, artwork and timeline. The feed includes artwork provenance and clears when sharing ends. [Wallpaper feed documentation](https://github.com/overlytiwa/Ciao/blob/v1.5.0/ciao/NOW-PLAYING-FEED.md).
+
+Download **CiaoSetup.exe** from the assets, run Setup, then choose **Now Playing** from Ciao’s tray. Use the iPhone’s audio output picker for AirPlay, or pair the phone in Windows Bluetooth settings and choose it in Ciao for Bluetooth mode.
+
+This is a **prerelease**. Automated Windows checks cover installation, the bundled helper, artwork matching, the local wallpaper feed and the existing direct Wi-Fi credentials. The Windows CI probe could not confirm System Media Transport Controls enumeration. Physical iPhone playback, Bluetooth compatibility and the separate wallpaper app still need verification.
+
 ## 1.4.7 - 2026-12-26
 
 - Show an AirPlay title while a URL video is loading, then clear it on the first displayed frame or when playback ends. Screen Mirroring does not use this title.
