@@ -36,7 +36,8 @@ namespace ciao::now_playing {
         std::atomic<bool> playing_session{false};
         std::atomic<std::uint32_t> last_packet{0};
         track_fields fields;
-        std::vector<std::uint8_t> art;
+        std::vector<std::uint8_t> art,pending_art;
+        std::int64_t track_timestamp=-1,pending_art_timestamp=-1;
         std::int32_t elapsed=-1,duration=-1;
         std::optional<std::array<std::uint32_t,2>> progress_range;
         std::uint32_t art_revision=0;
@@ -78,6 +79,7 @@ namespace ciao::now_playing {
         void clear_track() {
             fields={};
             art.clear();
+            track_timestamp=-1;
             ++art_revision;
             elapsed=-1; duration=-1; progress_range.reset();
         }
@@ -142,6 +144,7 @@ namespace ciao::now_playing {
         playing_session.store(audio_only,std::memory_order_relaxed);
         last_packet.store(0,std::memory_order_relaxed);
         clear_track();
+        pending_art.clear(); pending_art_timestamp=-1;
         publish();
     }
 
@@ -164,30 +167,40 @@ namespace ciao::now_playing {
         publish();
     }
 
-    void on_metadata(const void *data,int size) {
+    void on_metadata(const void *data,int size,std::int64_t rtp_timestamp) {
         if(!data || size<=0 || !playing_session.load(std::memory_order_relaxed)) return;
         auto parsed=track({static_cast<const std::uint8_t*>(data),static_cast<std::size_t>(size)});
         if(!parsed) return;
         std::scoped_lock lock{gate};
-        if(!playing_session.load(std::memory_order_relaxed) || fields==*parsed) return;
-        // Art is supplied separately and has no track identifier. Clear it on
-        // track change so a missing cover never inherits the previous one.
+        if(!playing_session.load(std::memory_order_relaxed) ||
+           (fields==*parsed && track_timestamp==rtp_timestamp)) return;
         clear_track();
         fields=std::move(*parsed);
+        track_timestamp=rtp_timestamp;
+        if(!fields[0].empty() && same_artwork_track(track_timestamp,pending_art_timestamp)) {
+            art.swap(pending_art);
+            pending_art.clear(); pending_art_timestamp=-1;
+        }
         publish();
     }
 
-    void on_artwork(const void *data,int size) {
+    void on_artwork(const void *data,int size,std::int64_t rtp_timestamp) {
+        if(rtp_timestamp<0) return;
         std::scoped_lock lock{gate};
         if(!playing_session.load(std::memory_order_relaxed)) return;
-        art.clear();
-        if(data && size>0 && static_cast<unsigned>(size)<=art_capacity &&
-           !fields[0].empty()) {
+        bool current=!fields[0].empty() && same_artwork_track(track_timestamp,rtp_timestamp);
+        auto &image=current?art:pending_art;
+        image.clear();
+        if(data && size>0 && static_cast<unsigned>(size)<=art_capacity) {
             auto bytes=static_cast<const std::uint8_t*>(data);
-            art.assign(bytes,bytes+size);
+            image.assign(bytes,bytes+size);
         }
-        ++art_revision;
-        publish();
+        if(current) {
+            ++art_revision;
+            publish();
+        } else {
+            pending_art_timestamp=rtp_timestamp;
+        }
     }
 
     void on_progress(std::uint32_t start,std::uint32_t position,std::uint32_t end) {

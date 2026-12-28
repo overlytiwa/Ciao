@@ -2464,8 +2464,8 @@ extern "C" void audio_get_format (void *cls, unsigned char *ct, unsigned short *
     }
 }
 
-extern "C" void audio_set_coverart(void *cls, const void *buffer, int buflen) {
-    ciao::now_playing::on_artwork(buffer,buflen);
+extern "C" void audio_set_coverart(void *cls, const void *buffer, int buflen, int64_t rtp_timestamp) {
+    ciao::now_playing::on_artwork(buffer,buflen,rtp_timestamp);
     if (buffer && coverart_filename.length()) {
         write_coverart(coverart_filename.c_str(), buffer, buflen);
         LOGI("coverart size %d written to %s", buflen,  coverart_filename.c_str());
@@ -2485,8 +2485,8 @@ extern "C" void audio_set_progress(void *cls, uint32_t *start, uint32_t *curr, u
          position / 60, position % 60, remain / 60, remain % 60, duration / 60, duration % 60);
 }
 
-extern "C" void audio_set_metadata(void *cls, const void *buffer, int buflen) {
-    ciao::now_playing::on_metadata(buffer,buflen);
+extern "C" void audio_set_metadata(void *cls, const void *buffer, int buflen, int64_t rtp_timestamp) {
+    ciao::now_playing::on_metadata(buffer,buflen,rtp_timestamp);
     char dmap_tag[5] = {0x0};
     const unsigned char *metadata = (const  unsigned char *) buffer;
     int datalen;

@@ -114,7 +114,8 @@ This is separate from Screen Mirroring. Choose how the iPhone should play audio.
 
 - **Play audio through Ciao** uses AirPlay audio. On the iPhone, open Control
   Center and select **Ciao** from the audio output menu. Ciao shows the title,
-  artist, album, artwork and position when the sending app supplies them.
+  artist, album and position when the sending app supplies them. Artwork appears
+  when the phone supplies a cover and the matching AirPlay track timestamp.
   Ciao shows recent streaming activity. The AirPlay receiver currently leaves
   play, pause and skip on the iPhone.
 - **Keep audio on iPhone** uses Bluetooth LE. Pair your iPhone in Windows

@@ -42,6 +42,10 @@ namespace ciao::now_playing {
         return fields;
     }
 
+    inline bool same_artwork_track(std::int64_t track_timestamp,std::int64_t artwork_timestamp) {
+        return track_timestamp>=0 && track_timestamp==artwork_timestamp;
+    }
+
     // Unsigned subtraction preserves elapsed time when the 44.1 kHz RTP clock wraps.
     inline std::optional<std::array<std::int32_t,2>> timing(std::uint32_t start,std::uint32_t current,std::uint32_t end) {
         auto position=current-start;

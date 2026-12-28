@@ -29,4 +29,6 @@ int main() {
     auto progress=timing(start,start+44100u*3,start+44100u*90);
     require(progress && (*progress)[0]==3000 && (*progress)[1]==90000);
     require(!timing(90,80,100));
+    require(same_artwork_track(0,0) && same_artwork_track(0xffffffff,0xffffffff));
+    require(!same_artwork_track(-1,-1) && !same_artwork_track(100,101));
 }

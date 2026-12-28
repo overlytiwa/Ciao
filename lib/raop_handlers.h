@@ -1141,6 +1141,22 @@ raop_handler_get_parameter(raop_conn_t *conn,
     }
 }
 
+// The sender uses the same RTP timestamp in the track and cover-art requests.
+static int64_t
+raop_metadata_timestamp(http_request_t *request)
+{
+    const char *header = http_request_get_header(request, "RTP-Info");
+    if (!header) return -1;
+    const char *field = strstr(header, "rtptime=");
+    if (!field || (field != header && !strchr(";,\t ", field[-1]))) return -1;
+    field += 8;
+    if (*field < '0' || *field > '9') return -1;
+    char *end = NULL;
+    unsigned long long value = strtoull(field, &end, 10);
+    if (value > UINT32_MAX || (*end && !strchr(";,\t ", *end))) return -1;
+    return (int64_t)value;
+}
+
 static void
 raop_handler_set_parameter(raop_conn_t *conn,
                            http_request_t *request, http_response_t *response,
@@ -1185,14 +1201,14 @@ raop_handler_set_parameter(raop_conn_t *conn,
     } else if (!strcmp(content_type, "image/jpeg") || !strcmp(content_type, "image/png")) {
         logger_log(raop->logger, LOGGER_DEBUG, "Got image data of %d bytes", datalen);
         if (conn->raop_rtp) {
-            raop_rtp_set_coverart(conn->raop_rtp, data, datalen);
+            raop_rtp_set_coverart(conn->raop_rtp, data, datalen, raop_metadata_timestamp(request));
         } else {
             logger_log(raop->logger, LOGGER_WARNING, "RAOP not initialized at SET_PARAMETER coverart");
         }
     } else if (!strcmp(content_type, "application/x-dmap-tagged")) {
         logger_log(raop->logger, LOGGER_DEBUG, "Got metadata of %d bytes", datalen);
         if (conn->raop_rtp) {
-            raop_rtp_set_metadata(conn->raop_rtp, data, datalen);
+            raop_rtp_set_metadata(conn->raop_rtp, data, datalen, raop_metadata_timestamp(request));
         } else {
             logger_log(raop->logger, LOGGER_WARNING, "RAOP not initialized at SET_PARAMETER metadata");
         }

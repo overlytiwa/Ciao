@@ -101,8 +101,8 @@ struct raop_callbacks_s {
     void  (*video_flush)(void *cls);
     double (*audio_set_client_volume)(void *cls);
     void  (*audio_set_volume)(void *cls, float volume);
-    void  (*audio_set_metadata)(void *cls, const void *buffer, int buflen);
-    void  (*audio_set_coverart)(void *cls, const void *buffer, int buflen);
+    void  (*audio_set_metadata)(void *cls, const void *buffer, int buflen, int64_t rtp_timestamp);
+    void  (*audio_set_coverart)(void *cls, const void *buffer, int buflen, int64_t rtp_timestamp);
     void  (*audio_stop_coverart_rendering) (void* cls);
     void  (*audio_remote_control_id)(void *cls, const char *dacp_id, const char *active_remote_header);
     void  (*audio_set_progress)(void *cls, uint32_t *start, uint32_t *curr, uint32_t *end);
