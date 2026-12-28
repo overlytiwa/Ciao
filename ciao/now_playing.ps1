@@ -10,7 +10,7 @@ try {
     $parameters.GenerateInMemory=$true
     $parameters.TreatWarningsAsErrors=$true
     $parameters.CompilerOptions='/optimize+'
-    $references=@('System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll')
+    $references=@('System.dll','System.Core.dll','System.Drawing.dll','System.Windows.Forms.dll','System.Runtime.Serialization.dll','System.Xml.dll')
     $references+=@(Get-ChildItem -LiteralPath "$env:SystemRoot\System32\WinMetadata" -Filter '*.winmd' | ForEach-Object FullName)
     foreach($name in @('System.Runtime','System.Threading.Tasks','System.Runtime.InteropServices.WindowsRuntime','System.Runtime.WindowsRuntime')) {
         $assembly=[Reflection.Assembly]::LoadWithPartialName($name)

@@ -10,6 +10,10 @@ using System.IO;
 using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Runtime.Serialization;
+using System.Runtime.Serialization.Json;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -165,6 +169,88 @@ namespace CiaoNowPlaying {
             } catch(ArgumentException) { return null; }
               catch(ExternalException) { return null; }
               catch(OutOfMemoryException) { return null; }
+        }
+    }
+
+    [DataContract]
+    sealed class WallpaperTrack {
+        [DataMember(Name="version")] public int Version=1;
+        [DataMember(Name="source")] public string Source;
+        [DataMember(Name="title")] public string Title;
+        [DataMember(Name="artist")] public string Artist;
+        [DataMember(Name="album")] public string Album;
+        [DataMember(Name="playbackState")] public string PlaybackState;
+        [DataMember(Name="positionSeconds")] public double? PositionSeconds;
+        [DataMember(Name="durationSeconds")] public double? DurationSeconds;
+        [DataMember(Name="observedAtUnixMs")] public long ObservedAtUnixMs;
+        [DataMember(Name="artworkPngBase64")] public string ArtworkPngBase64;
+    }
+
+    sealed class WallpaperFeed : IDisposable {
+        internal const int Capacity=1024*1024, HeaderSize=8;
+        static readonly DateTime UnixEpoch=new DateTime(1970,1,1,0,0,0,DateTimeKind.Utc);
+        readonly MemoryMappedFile mapping;
+        readonly MemoryMappedViewAccessor view;
+        readonly DataContractJsonSerializer serializer=new DataContractJsonSerializer(typeof(WallpaperTrack));
+        int revision;
+        Bitmap lastImage;
+        string thumbnail;
+
+        public WallpaperFeed(string suffix=null) {
+            SecurityIdentifier sid;
+            using(var identity=WindowsIdentity.GetCurrent()) sid=identity.User;
+            var security=new MemoryMappedFileSecurity();
+            security.SetAccessRuleProtection(true,false);
+            security.AddAccessRule(new AccessRule<MemoryMappedFileRights>(sid,MemoryMappedFileRights.ReadWrite,AccessControlType.Allow));
+            mapping=MemoryMappedFile.CreateNew(@"Local\Tiwa.Ciao.NowPlaying.v1."+sid+suffix,Capacity,
+                MemoryMappedFileAccess.ReadWrite,MemoryMappedFileOptions.None,security,HandleInheritability.None);
+            try { view=mapping.CreateViewAccessor(0,Capacity,MemoryMappedFileAccess.ReadWrite); }
+            catch { mapping.Dispose(); throw; }
+        }
+
+        public void Publish(Track track,Bitmap image,string source) {
+            if(lastImage!=image) {
+                thumbnail=null;
+                if(image!=null) using(var png=new MemoryStream()) {
+                    image.Save(png,ImageFormat.Png);
+                    thumbnail=Convert.ToBase64String(png.ToArray());
+                }
+                lastImage=image;
+            }
+            double position=track.CurrentPosition;
+            var data=new WallpaperTrack {
+                Source=source,Title=track.Title,Artist=track.Artist,Album=track.Album,
+                PositionSeconds=position>=0?(double?)position:null,
+                DurationSeconds=track.Duration>0?(double?)track.Duration:null,
+                PlaybackState=track.State==MediaPlaybackStatus.Playing?"playing":
+                    track.State==MediaPlaybackStatus.Paused?"paused":"unknown",
+                ObservedAtUnixMs=(long)(DateTime.UtcNow-UnixEpoch).TotalMilliseconds,
+                ArtworkPngBase64=thumbnail
+            };
+            byte[] bytes;
+            using(var output=new MemoryStream()) {
+                serializer.WriteObject(output,data);
+                bytes=output.ToArray();
+            }
+            if(bytes.Length>Capacity-HeaderSize) throw new InvalidOperationException("The wallpaper snapshot is too large.");
+            Write(bytes);
+        }
+
+        void Write(byte[] data) {
+            view.Write(0,++revision);
+            Thread.MemoryBarrier();
+            view.Write(4,data.Length);
+            if(data.Length!=0) view.WriteArray(HeaderSize,data,0,data.Length);
+            Thread.MemoryBarrier();
+            view.Write(0,++revision);
+        }
+
+        bool disposed;
+        public void Dispose() {
+            if(disposed) return;
+            disposed=true;
+            try { Write(new byte[0]); }
+            finally { view.Dispose(); mapping.Dispose(); }
         }
     }
 
@@ -492,6 +578,8 @@ namespace CiaoNowPlaying {
         AirPlayReader reader;
         AmsConnection ams;
         SystemPlayback systemPlayback;
+        WallpaperFeed wallpaper;
+        bool systemUnavailable,wallpaperUnavailable;
         byte[] sourceArt;
         Bitmap image;
         int mode,generation;
@@ -531,7 +619,7 @@ namespace CiaoNowPlaying {
             AddButton(play,"Play",173,373,139);
             AddButton(pause,"Pause",322,373,139);
             AddButton(next,"Next",471,373,144);
-            publish.SetBounds(24,411,590,26); publish.Text="Share with Windows media controls and compatible wallpapers";
+            publish.SetBounds(24,411,590,26); publish.Text="Share with Windows media controls and local wallpapers";
             Controls.AddRange(new Control[]{heading,devices,status,cover,placeholder,title,artist,album,time,publish});
             airplay.Click+=delegate { ChooseAirPlay(); };
             bluetooth.Click+=async delegate { await ChooseBluetooth(); };
@@ -542,8 +630,8 @@ namespace CiaoNowPlaying {
             pause.Click+=async delegate { await Send(1); };
             next.Click+=async delegate { await Send(3); };
             publish.CheckedChanged+=delegate {
-                if(!publish.Checked) ClearSystem();
-                else pendingError=null;
+                ClearSharing();
+                pendingError=null;
             };
             ChooseOff();
             timer.Interval=250;
@@ -580,7 +668,7 @@ namespace CiaoNowPlaying {
             connected=false; pendingError=null;
             var previousConnection=ams;
             ams=null;
-            ClearSystem();
+            ClearSharing();
             if(previousConnection!=null) DisposeBluetooth(previousConnection);
             if(reader!=null) { reader.Dispose(); reader=null; }
         }
@@ -641,8 +729,8 @@ namespace CiaoNowPlaying {
 
         void DropBluetooth(AmsConnection connection,string message) {
             if(ams!=connection || IsDisposed) return;
-            ams=null; connected=false;
-            ClearSystem();
+            ams=null; connected=false; pendingError=null;
+            ClearSharing();
             DisposeBluetooth(connection);
             devices.Enabled=true; connect.Enabled=devices.SelectedItem!=null;
             status.Text=message;
@@ -717,25 +805,40 @@ namespace CiaoNowPlaying {
             play.Enabled=control && ams.Can(0);
             pause.Enabled=control && ams.Can(1);
             next.Enabled=control && ams.Can(3);
-            if(!hasTrack) ClearSystem();
+            if(!hasTrack) {
+                if(systemUnavailable || wallpaperUnavailable) pendingError=null;
+                ClearSharing();
+            }
             if(hasTrack && publish.Checked && Stopwatch.GetTimestamp()>=nextTimeline) {
-                // Refresh the elapsed time in Windows once per second. Ciao's
-                // own view keeps updating even if the shell session is unavailable.
                 nextTimeline=Stopwatch.GetTimestamp()+Stopwatch.Frequency;
-                var publishing=systemPlayback;
-                try {
-                    if(publishing==null) {
-                        publishing=new SystemPlayback(Handle);
-                        systemPlayback=publishing;
-                        publishing.Command+=SystemCommand;
-                    }
-                    await publishing.Update(current,image,play.Enabled,pause.Enabled,previous.Enabled,next.Enabled);
-                } catch(Exception) {
-                    if(systemPlayback==publishing) {
-                        publish.Checked=false;
-                        pendingError="Windows media controls are unavailable. Now Playing is still available here.";
+                if(!wallpaperUnavailable) {
+                    try {
+                        if(wallpaper==null) wallpaper=new WallpaperFeed();
+                        wallpaper.Publish(current,image,mode==1?"airplay":"bluetooth");
+                    } catch(Exception) {
+                        ClearWallpaper();
+                        wallpaperUnavailable=true;
                     }
                 }
+                if(!systemUnavailable) {
+                    var publishing=systemPlayback;
+                    try {
+                        if(publishing==null) {
+                            publishing=new SystemPlayback(Handle);
+                            systemPlayback=publishing;
+                            publishing.Command+=SystemCommand;
+                        }
+                        await publishing.Update(current,image,play.Enabled,pause.Enabled,previous.Enabled,next.Enabled);
+                    } catch(Exception) {
+                        if(systemPlayback==publishing) {
+                            ClearSystem();
+                            systemUnavailable=true;
+                        }
+                    }
+                }
+                if(systemUnavailable && wallpaperUnavailable) pendingError="Windows and local sharing are unavailable.";
+                else if(systemUnavailable) pendingError="Windows media controls are unavailable. Local wallpaper sharing is on.";
+                else if(wallpaperUnavailable) pendingError="Local wallpaper sharing is unavailable. Windows media controls are still enabled.";
             }
             if(pendingError!=null) status.Text=pendingError;
         }
@@ -754,11 +857,24 @@ namespace CiaoNowPlaying {
             return value.TotalHours>=1?value.ToString(@"h\:mm\:ss"):value.ToString(@"m\:ss");
         }
 
+        void ClearSharing() {
+            ClearSystem();
+            ClearWallpaper();
+            nextTimeline=0;
+            systemUnavailable=wallpaperUnavailable=false;
+        }
+
+        void ClearWallpaper() {
+            if(wallpaper==null) return;
+            var feed=wallpaper;
+            wallpaper=null;
+            try { feed.Dispose(); } catch(Exception) { }
+        }
+
         void ClearSystem() {
             if(systemPlayback==null) return;
             var previousSession=systemPlayback;
             systemPlayback=null;
-            nextTimeline=0;
             try { previousSession.Dispose(); } catch(Exception) { }
         }
 
@@ -802,7 +918,7 @@ namespace CiaoNowPlaying {
                     Title=title,Artist="Ciao test artist",Album="Ciao test album",
                     Position=12,Duration=85,State=MediaPlaybackStatus.Paused
                 };
-                await session.Update(track,artwork,false,false,false,false);
+                await session.Update(track,artwork,true,true,false,false);
                 GlobalSystemMediaTransportControlsSession observed=null;
                 for(int check=0; check<16 && observed==null; ++check) {
                     await Task.Delay(250);
@@ -849,7 +965,39 @@ namespace CiaoNowPlaying {
             return result;
         }
 
+        static void ValidateWallpaperFeed() {
+            string sid;
+            using(var identity=WindowsIdentity.GetCurrent()) sid=identity.User.Value;
+            string suffix=".test."+Guid.NewGuid().ToString("N");
+            string name=@"Local\Tiwa.Ciao.NowPlaying.v1."+sid+suffix;
+            using(var artwork=new Bitmap(8,8))
+            using(var producer=new WallpaperFeed(suffix)) {
+                producer.Publish(new Track {
+                    Title="Local display test",Artist="Artist",Album="Album",Position=15,Duration=90,State=MediaPlaybackStatus.Paused
+                },artwork,"airplay");
+                using(var mapping=MemoryMappedFile.OpenExisting(name,MemoryMappedFileRights.Read))
+                using(var consumer=mapping.CreateViewAccessor(0,WallpaperFeed.Capacity,MemoryMappedFileAccess.Read)) {
+                    int before=consumer.ReadInt32(0);
+                    int size=consumer.ReadInt32(4);
+                    if((before&1)!=0 || size<=0 || size>WallpaperFeed.Capacity-WallpaperFeed.HeaderSize)
+                        throw new InvalidOperationException("Wallpaper snapshot header was invalid.");
+                    var bytes=new byte[size];
+                    consumer.ReadArray(WallpaperFeed.HeaderSize,bytes,0,size);
+                    using(var stream=new MemoryStream(bytes)) {
+                        var data=(WallpaperTrack)new DataContractJsonSerializer(typeof(WallpaperTrack)).ReadObject(stream);
+                        if(consumer.ReadInt32(0)!=before || data.Version!=1 || data.Source!="airplay" ||
+                           data.Title!="Local display test" || data.PlaybackState!="paused" || data.PositionSeconds!=15 ||
+                           data.DurationSeconds!=90 || !Artwork.ValidHeader(Convert.FromBase64String(data.ArtworkPngBase64)))
+                            throw new InvalidOperationException("Read-only wallpaper snapshot did not round-trip.");
+                    }
+                    producer.Dispose();
+                    if(consumer.ReadInt32(4)!=0) throw new InvalidOperationException("Wallpaper snapshot did not clear.");
+                }
+            }
+        }
+
         public static string Validate() {
+            ValidateWallpaperFeed();
             var track=new Track();
             AmsConnection.Apply(track,2,2,"Synthetic test title");
             AmsConnection.Apply(track,2,0,"Test artist");
@@ -894,7 +1042,7 @@ namespace CiaoNowPlaying {
                 writer.Write(4,4);
                 if(reader.Read()!=null) throw new InvalidOperationException("Disconnected track remained visible");
             }
-            return "PASS: Now Playing helper compilation, AMS playback decoding, bounded artwork and AirPlay snapshot/clear checks.";
+            return "PASS: Now Playing helper compilation, AMS playback decoding, bounded artwork, and AirPlay and local wallpaper snapshot/clear checks.";
         }
     }
 }

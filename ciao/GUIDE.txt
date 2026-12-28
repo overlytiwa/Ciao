@@ -38,9 +38,8 @@ From Ciao's tray menu, select Now Playing.
   it in Ciao and click Connect. This needs Apple Media Service over Bluetooth
   LE. The phone offers track details and supported controls. The placeholder
   stays visible because Apple Media Service does not send artwork.
-- Share with Windows media controls and compatible wallpapers publishes Ciao's
-  media session while a track is available. Disconnect or close Now Playing
-  to clear it. Use the iPhone's audio output menu to end AirPlay audio.
+- Share with Windows media controls and local wallpapers publishes Ciao's
+  track from the selected source. Disconnect or close Now Playing to clear it. Use the iPhone's audio output menu to end AirPlay audio.
 
 AIRPLAY VIDEO
 Choose AirPlay video in Ciao, then the AirPlay button inside the phone's

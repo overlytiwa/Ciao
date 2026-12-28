@@ -126,13 +126,15 @@ This is separate from Screen Mirroring. Choose how the iPhone should play audio.
   by the active iPhone app. Apple Media Service lacks artwork, so Ciao shows a
   placeholder. Ciao does not send track names to an artwork lookup service.
 
-Check **Share with Windows media controls and compatible wallpapers** to publish
+Check **Share with Windows media controls and local wallpapers** to publish
 Ciao’s own media session while a track is available. A wallpaper can enumerate
 Windows media sessions and select Ciao instead of relying on the current player.
 The helper requests the desktop app identity `Tiwa.Ciao.NowPlaying`. The
 identifier reported by the Windows media-session API should be confirmed on the
 target installation. The session includes a thumbnail when Ciao has source
-artwork, and a timeline when the source gives Ciao position and duration. To
+artwork, and a timeline when the source gives Ciao position and duration. Wallpapers can also read the
+[local Now Playing feed](ciao/NOW-PLAYING-FEED.md) when Windows does not list the
+Ciao session. To
 verify Windows publication on a test PC without an iPhone, run
 `powershell -NoProfile -STA -File ciao\now_playing.ps1 -ProbeSystemMedia` from the
 source checkout. It publishes and removes a short-lived synthetic session.
