@@ -83,6 +83,7 @@ typedef struct {
     const char *text[3], *identifier;
     const void *artwork;
     uint64_t artwork_size;
+    int64_t request_sequence;
     double elapsed, duration, rate;
     int state;
     bool replace, has_artwork;

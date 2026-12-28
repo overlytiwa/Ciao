@@ -498,7 +498,7 @@ namespace CiaoNowPlaying {
                     updater.MusicProperties.Artist=track.Artist;
                     updater.MusicProperties.AlbumTitle=track.Album;
                     if(replacement!=null) updater.Thumbnail=RandomAccessStreamReference.CreateFromStream(replacement);
-                    if(!updater.Update()) throw new InvalidOperationException("Windows rejected the media display update.");
+                    updater.Update();
                 } catch { if(replacement!=null) replacement.Dispose(); throw; }
                 if(stream!=null) stream.Dispose();
                 stream=replacement;
@@ -751,6 +751,7 @@ namespace CiaoNowPlaying {
 
     sealed class NowPlayingWindow : Form {
         readonly Process parent;
+        readonly EventWaitHandle showSettings;
         readonly Label status=new Label(), title=new Label(), artist=new Label(), album=new Label(), time=new Label(), placeholder=new Label();
         readonly PictureBox cover=new PictureBox();
         readonly Button airplay=new Button(), bluetooth=new Button(), connect=new Button(), disconnect=new Button(), diagnostics=new Button();
@@ -783,6 +784,7 @@ namespace CiaoNowPlaying {
 
         public NowPlayingWindow(int parentId,string channel) {
             parent=Process.GetProcessById(parentId);
+            showSettings=EventWaitHandle.OpenExisting(channel+".ShowSettings");
             Text="Ciao Playback Settings"; ClientSize=new Size(640,470);
             StartPosition=FormStartPosition.CenterScreen; AutoScaleMode=AutoScaleMode.Font;
             FormBorderStyle=FormBorderStyle.FixedDialog; MaximizeBox=false;
@@ -900,11 +902,6 @@ namespace CiaoNowPlaying {
             Activate();
         }
 
-        protected override void WndProc(ref Message message) {
-            if(message.Msg==0x8101) { OpenSettings(); return; }
-            base.WndProc(ref message);
-        }
-
         protected override void OnFormClosing(FormClosingEventArgs args) {
             if(!allowClose && args.CloseReason==CloseReason.UserClosing) {
                 args.Cancel=true;
@@ -1010,6 +1007,7 @@ namespace CiaoNowPlaying {
 
         void Tick() {
             if(parent.HasExited) { allowClose=true; Close(); return; }
+            if(showSettings.WaitOne(0)) OpenSettings();
             Track air=null;
             if(reader!=null) {
                 try { air=reader.Read(); }
@@ -1198,6 +1196,7 @@ namespace CiaoNowPlaying {
             if(reader!=null) reader.Dispose();
             cover.Image=null;
             if(image!=null) image.Dispose();
+            showSettings.Dispose();
             parent.Dispose();
             base.OnFormClosed(args);
         }

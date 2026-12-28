@@ -1280,6 +1280,7 @@ raop_handler_now_playing(raop_conn_t *conn, http_request_t *request,
     if (!command || !PLIST_IS_DICT(params)) { plist_free(packet); return; }
     raop_now_playing_t update = {0};
     update.elapsed = update.duration = update.rate = -1;
+    update.request_sequence = raop_request_sequence(request);
 
     if (!strcmp(command, "updateMRNowPlayingInfo")) {
         const char *type = raop_now_playing_text(params, "type");
@@ -1290,7 +1291,16 @@ raop_handler_now_playing(raop_conn_t *conn, http_request_t *request,
             update.text[0] = raop_now_playing_text(info, "kMRMediaRemoteNowPlayingInfoTitle");
             update.text[1] = raop_now_playing_text(info, "kMRMediaRemoteNowPlayingInfoArtist");
             update.text[2] = raop_now_playing_text(info, "kMRMediaRemoteNowPlayingInfoAlbum");
-            update.identifier = raop_now_playing_text(info, "kMRMediaRemoteNowPlayingInfoUniqueIdentifier");
+            const char *identifier_key = "kMRMediaRemoteNowPlayingInfoUniqueIdentifier";
+            update.identifier = raop_now_playing_text(info, identifier_key);
+            char identifier[24];
+            plist_t identifier_node = plist_dict_get_item(info, identifier_key);
+            if (!update.identifier && PLIST_IS_UINT(identifier_node)) {
+                uint64_t value = 0;
+                plist_get_uint_val(identifier_node, &value);
+                snprintf(identifier, sizeof(identifier), "%" PRIu64, value);
+                update.identifier = identifier;
+            }
             update.elapsed = raop_now_playing_number(info, "kMRMediaRemoteNowPlayingInfoElapsedTime");
             update.duration = raop_now_playing_number(info, "kMRMediaRemoteNowPlayingInfoDuration");
             update.rate = raop_now_playing_number(info, "kMRMediaRemoteNowPlayingInfoPlaybackRate");

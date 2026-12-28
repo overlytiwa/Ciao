@@ -2823,7 +2823,7 @@ static int start_raop_server (unsigned short display[5], unsigned short tcp[3], 
     raop_cbs.audio_stop_coverart_rendering = [](void *,raop_ntp_t *session) { ciao::now_playing::end(session); };
     raop_cbs.audio_now_playing = [](void *,raop_ntp_t *session,const raop_now_playing_t *update) {
         ciao::now_playing::on_now_playing(session,update->text,update->identifier,update->artwork,update->artwork_size,
-            update->has_artwork,update->replace,update->elapsed,update->duration,update->rate,update->state);
+            update->has_artwork,update->replace,update->elapsed,update->duration,update->rate,update->state,update->request_sequence);
     };
     raop_cbs.audio_set_progress = audio_set_progress;
     raop_cbs.report_client_request = report_client_request;

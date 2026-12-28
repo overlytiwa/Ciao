@@ -49,14 +49,15 @@ namespace ciao::now_playing {
         std::int32_t elapsed=-1,duration=-1;
         std::optional<std::array<std::uint32_t,2>> progress_range;
         std::uint32_t art_revision=0;
-        HANDLE child=nullptr,mapping=nullptr;
+        HANDLE child=nullptr,mapping=nullptr,show_settings_event=nullptr;
         shared_track *view=nullptr;
 
         void close_handles() {
             if(child) CloseHandle(child);
             if(view) UnmapViewOfFile(view);
             if(mapping) CloseHandle(mapping);
-            child=nullptr; view=nullptr; mapping=nullptr;
+            if(show_settings_event) CloseHandle(show_settings_event);
+            child=nullptr; view=nullptr; mapping=nullptr; show_settings_event=nullptr;
         }
 
         void publish() {
@@ -131,6 +132,9 @@ namespace ciao::now_playing {
             if(!mapping || GetLastError()==ERROR_ALREADY_EXISTS) return false;
             view=static_cast<shared_track*>(MapViewOfFile(mapping,FILE_MAP_WRITE,0,0,sizeof(shared_track)));
             if(!view) return false;
+            auto settings_name=channel+L".ShowSettings";
+            show_settings_event=CreateEventW(nullptr,FALSE,FALSE,settings_name.c_str());
+            if(!show_settings_event || GetLastError()==ERROR_ALREADY_EXISTS) return false;
             publish();
             std::wstring command=L"\""+helper.wstring()+L"\""+prefix+L" -ParentProcessId "+
                 std::to_wstring(GetCurrentProcessId())+L" -Channel \""+channel+L"\"";
@@ -183,10 +187,7 @@ namespace ciao::now_playing {
         {
             std::scoped_lock lock{gate};
             if(child && WaitForSingleObject(child,0)==WAIT_TIMEOUT) {
-                auto window=FindWindowW(nullptr,L"Ciao Playback Settings");
-                DWORD process=0;
-                if(window) GetWindowThreadProcessId(window,&process);
-                if(process && process==GetProcessId(child)) PostMessageW(window,0x8101,0,0);
+                if(show_settings_event) SetEvent(show_settings_event);
                 return;
             }
             close_handles();
@@ -274,7 +275,7 @@ namespace ciao::now_playing {
 
     void on_now_playing(const void *session,const char *const text[3],const char *item_id,
                         const void *image,std::uint64_t length,bool has_artwork,bool replace,
-                        double position,double length_seconds,double rate,int state) {
+                        double position,double length_seconds,double rate,int state,std::int64_t sequence) {
         std::scoped_lock lock{gate};
         if(!active_for(session)) return;
         bool same_id=item_id && !identifier.empty() && identifier==item_id;
@@ -291,11 +292,17 @@ namespace ciao::now_playing {
                 if(ch>=32 && ch!=127) fields[index]+=static_cast<char>(ch);
         }
         if(item_id) identifier=item_id;
-        if(text[0] || same_id) plist_track=true;
+        bool adjacent=plist_track && !text[0] && !text[1] && !text[2] && !item_id &&
+            match_artwork(track_stamp,{-1,sequence})==artwork_source::adjacent;
+        if(text[0] || same_id) {
+            plist_track=true;
+            track_stamp={-1,sequence};
+        }
         if(has_artwork) {
-            if(!fields[0].empty() && accepts_inline_cover(same_id,new_title || changed_edition,full_track,replace,text[0] && *text[0])) {
+            if(!fields[0].empty() && (adjacent ||
+                accepts_inline_cover(same_id,new_title || changed_edition,full_track,replace,text[0] && *text[0]))) {
                 assign_art(art,image,length);
-                accept_art(artwork_source::inline_track,length>art_capacity);
+                accept_art(adjacent?artwork_source::adjacent:artwork_source::inline_track,length>art_capacity);
             } else if(art.empty()) art_status=art_state::unmatched;
         }
         if(std::isfinite(length_seconds) && length_seconds>0 && length_seconds<=43200)
