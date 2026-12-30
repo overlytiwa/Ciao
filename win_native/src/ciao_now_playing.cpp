@@ -40,7 +40,7 @@ namespace ciao::now_playing {
         std::vector<std::uint8_t> art,pending_art;
         const void *active_session=nullptr;
         artwork_stamp track_stamp,classic_stamp,pending_stamp;
-        bool has_pending_art=false,plist_track=false;
+        bool has_pending_art=false,plist_track=false,has_seen_title=false;
         artwork_source art_kind=artwork_source::none;
         enum class art_state : std::uint32_t { waiting, unmatched, empty, offered, too_large };
         art_state art_status=art_state::waiting;
@@ -203,6 +203,7 @@ namespace ciao::now_playing {
             last_packet.store(0,std::memory_order_relaxed);
             clear_track();
             protocol_flags=0;
+            has_seen_title=false;
             pending_art.clear(); pending_stamp={}; has_pending_art=false;
             publish();
         }
@@ -299,7 +300,7 @@ namespace ciao::now_playing {
         std::scoped_lock lock{gate};
         if(!active_for(session)) return;
         protocol_flags|=classic_text;
-        bool first_track=fields[0].empty();
+        bool first_track=!has_seen_title;
         if(plist_track) {
             // A sender may use plist text and classic cover art together. Use
             // its classic timing only once classic text agrees with the track.
@@ -312,6 +313,7 @@ namespace ciao::now_playing {
             track_stamp={time,sequence};
         }
         classic_stamp={time,sequence};
+        if(!fields[0].empty()) has_seen_title=true;
         if(has_pending_art && !fields[0].empty()) {
             auto match=match_artwork(classic_stamp,pending_stamp,first_track);
             if(match!=artwork_source::none) {
@@ -375,7 +377,7 @@ namespace ciao::now_playing {
 
         bool changed_edition=(text[1] && !fields[1].empty() && fields[1]!=text[1]) ||
                              (text[2] && !fields[2].empty() && fields[2]!=text[2]);
-        bool first_track=fields[0].empty();
+        bool first_track=!has_seen_title;
         if(text[0]) protocol_flags|=plist_text;
         if(has_artwork) protocol_flags|=plist_cover;
         if(state>=1 && state<=3) protocol_flags|=explicit_state;
@@ -390,6 +392,7 @@ namespace ciao::now_playing {
                 if(ch>=32 && ch!=127) fields[index]+=static_cast<char>(ch);
         }
         if(item_id) identifier=item_id;
+        if(!fields[0].empty()) has_seen_title=true;
         bool adjacent=plist_track && !text[0] && !text[1] && !text[2] && !item_id &&
             match_artwork(track_stamp,{-1,sequence})==artwork_source::adjacent;
         if(text[0] || same_id) {
@@ -468,6 +471,10 @@ int main() {
     on_artwork(&sender,image,sizeof(image),-1,15);
     verify(art_kind==artwork_source::adjacent && art.size()==sizeof(image),
            "An identifierless classic cover immediately after plist track details did not bind.");
+    on_now_playing(&sender,state_only,nullptr,nullptr,0,false,true,0,-1,0,3,16);
+    on_artwork(&sender,image,sizeof(image),-1,17);
+    on_now_playing(&sender,first,nullptr,nullptr,0,false,false,0,60,1,1,18);
+    verify(art.empty(),"A title-free update treated a later track as the first one in the session.");
     begin(&other_sender,true);
     on_now_playing(&other_sender,second,nullptr,nullptr,0,false,false,0,70,1,1,14);
     on_artwork(&sender,image,sizeof(image),-1,15);
