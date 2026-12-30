@@ -15,6 +15,7 @@ module;
 #include <imm.h>
 
 #include "uxplay_version.h"
+#include "ciao_now_playing.h"
 
 module uxplay_video_window;
 
@@ -1172,7 +1173,7 @@ namespace uxplay
         CheckMenuRadioItem(modes,300,302,300+static_cast<UINT>(view_mode.load()),MF_BYCOMMAND);
         AppendMenuW(menu,MF_POPUP,reinterpret_cast<UINT_PTR>(modes),L"Mode");
         AppendMenuW(menu,MF_STRING,306,L"Connect without a router...");
-        AppendMenuW(menu,MF_STRING,307,L"Playback settings...");
+        ciao::now_playing::append_tray_menu(menu);
         AppendMenuW(menu,MF_STRING,303,L"Set up Wi-Fi control…");
         AppendMenuW(menu,MF_STRING,304,L"Wi-Fi control guide");
         AppendMenuW(menu,MF_STRING|(prefer_sdr.load()?MF_CHECKED:0U),305,L"Prefer SDR video (compatibility)");
@@ -1204,9 +1205,9 @@ namespace uxplay
         UINT chosen = static_cast<UINT>(TrackPopupMenuEx(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON | TPM_NONOTIFY,
                                                         cursor.x, cursor.y, window, nullptr));
         DestroyMenu(menu); PostMessageW(window, WM_NULL, 0, 0);
+        if(ciao::now_playing::handle_tray_menu(chosen)) return;
         switch (chosen) {
         case 306:tray(tray_command::direct_connection);break;
-        case 307:tray(tray_command::now_playing);break;
         case 300:tray(tray_command::view_mirror);break;
         case 301:tray(tray_command::view_airplay);break;
         case 302:tray(tray_command::view_control);break;

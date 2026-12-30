@@ -114,15 +114,16 @@ playback state, progress and a cover update in the background when the sending
 app supplies them. Windows Stop disconnects AirPlay. Play, pause and skip stay on the iPhone. The wallpaper
 can read the [local Now Playing feed](ciao/NOW-PLAYING-FEED.md).
 
-Open **Playback settings…** from Ciao’s tray to turn off Windows and wallpaper
-sharing or copy diagnostics. The diagnostic summary reports whether the sender
-supplied a cover, whether Ciao could associate and decode it, and whether
-Windows listed the media session. It omits track names, credentials, and artwork.
+Use **Playback** in Ciao’s tray to turn off Windows and Ripple sharing or copy
+redacted playback diagnostics. Sharing is on by default. Diagnostics cover
+which AirPlay messages arrived, the evidence for matching the cover, and whether
+Windows listed the media session. They omit track names, credentials, and artwork.
 
-**Keep audio on iPhone** in Playback settings is a separate Bluetooth mode.
-Pair the iPhone in Windows Settings and explicitly select it in Ciao. Apple’s
+To keep audio on the iPhone, pair it in Windows Bluetooth settings, then use
+**Playback → Keep audio on iPhone → Find paired Bluetooth devices**. Reopen
+the submenu and select the phone explicitly. Apple’s
 Bluetooth media service provides track details and supported controls. The
-optional **Save AirPlay covers on this PC for Bluetooth** setting can reuse
+optional **Save covers locally for Bluetooth** setting can reuse
 verified AirPlay covers when title, artist, album and duration match. Ciao
 labels those covers as saved metadata matches. Turning the option off clears
 the encrypted local cache.

@@ -45,18 +45,21 @@ namespace ciao::now_playing {
     enum class artwork_source : std::uint32_t { none, rtp, adjacent, inline_track };
     struct artwork_stamp { std::int64_t time=-1, sequence=-1; };
 
-    inline artwork_source match_artwork(artwork_stamp track,artwork_stamp art) {
+    inline artwork_source match_artwork(artwork_stamp track,artwork_stamp art,bool first_track=false) {
         if(track.time>=0 && art.time>=0)
             return track.time==art.time ? artwork_source::rtp : artwork_source::none;
-        if(track.sequence>=0 && art.sequence>track.sequence && art.sequence-track.sequence==1)
-            return artwork_source::adjacent;
+        if(track.sequence<0 || art.sequence<0) return artwork_source::none;
+        // RTSP preserves request order. Before the first title, no earlier
+        // track can own the immediately preceding cover. On later changes a
+        // preceding identifierless cover could still belong to the old track.
+        auto difference=art.sequence-track.sequence;
+        if(difference==1 || (first_track && difference==-1)) return artwork_source::adjacent;
         return artwork_source::none;
     }
 
-    // An artwork-only update needs the source's track identifier. Complete
-    // metadata and explicit replacement messages can bind an inline cover.
-    inline bool accepts_inline_cover(bool same_id,bool changed_title,bool complete,bool replace,bool titled) {
-        return (same_id && !changed_title) || complete || (replace && titled);
+    inline bool same_track_metadata(const track_fields &a,const track_fields &b) {
+        return !a[0].empty() && a[0]==b[0] && !a[1].empty() && a[1]==b[1] &&
+               (a[2].empty() || b[2].empty() || a[2]==b[2]);
     }
 
     // Unsigned subtraction preserves elapsed time when the 44.1 kHz RTP clock wraps.

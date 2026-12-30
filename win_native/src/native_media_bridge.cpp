@@ -181,8 +181,6 @@ extern "C" int native_media_start(native_media_settings const *settings) {
         }
         case uxplay::tray_command::wireless_guide:
             show_wireless_guide(static_cast<HWND>(engine->window_handle()));break;
-        case uxplay::tray_command::now_playing:
-            ciao::now_playing::open_window(engine->window_handle());break;
         case uxplay::tray_command::direct_connection:
             show_direct_connection(static_cast<HWND>(engine->window_handle()));break;
         case uxplay::tray_command::pair_wireless: {
