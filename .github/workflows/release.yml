@@ -174,6 +174,45 @@ jobs:
             Start-Sleep -Seconds 1
           } while ((Get-Date) -lt $until)
           throw 'The installed receiver did not accept its refresh command on this runner.'
+      - name: Upgrade the 1.5.1 preview and preserve sharing consent
+        shell: pwsh
+        run: |
+          $installed=Join-Path $env:RUNNER_TEMP 'Ciao-installed'
+          $upgrade=Join-Path $env:RUNNER_TEMP 'Ciao-upgrade'
+          $old=Join-Path $env:RUNNER_TEMP 'CiaoSetup-1.5.1.exe'
+          $registry='HKCU:\Software\Ciao\Playback'
+          function Install-Preview($source) {
+            $process=Start-Process $source -PassThru -ArgumentList @(
+              '/SP-','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$upgrade`"")
+            if (!$process.WaitForExit(150000) -or $process.ExitCode -ne 0) { throw 'Preview setup failed.' }
+          }
+          function Uninstall-Ciao($folder) {
+            $uninstaller=Join-Path $folder 'unins000.exe'
+            if (Test-Path $uninstaller) {
+              $process=Start-Process $uninstaller -PassThru -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART'
+              if (!$process.WaitForExit(60000) -or $process.ExitCode -ne 0) { throw 'Preview uninstall failed.' }
+            }
+          }
+          Uninstall-Ciao $installed
+          Invoke-WebRequest 'https://github.com/overlytiwa/Ciao/releases/download/v1.5.1/CiaoSetup.exe' -OutFile $old
+          if ((Get-FileHash $old).Hash -ne '22a7eef36087cee0d5d1a243e72d8684e3e159470bdc34d169e4789c81b564d4') {
+            throw 'The earlier preview installer did not match its published checksum.'
+          }
+          try {
+            Install-Preview $old
+            if ((Get-Item (Join-Path $upgrade 'Ciao.exe')).VersionInfo.ProductVersion -ne '1.5.1') {
+              throw 'The previous preview was not installed at the upgrade test path.'
+            }
+            New-Item $registry -Force | Out-Null
+            New-ItemProperty $registry -Name ShareNowPlaying -Value 0 -PropertyType DWord -Force | Out-Null
+            Install-Preview (Resolve-Path dist/CiaoSetup.exe)
+            $powershell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+            & $powershell -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $upgrade 'now_playing.ps1') -ProbeUpgradePreferences
+            if ($LASTEXITCODE) { throw 'The upgraded helper did not honor its previous preferences.' }
+          } finally {
+            Remove-ItemProperty -Path $registry -Name ShareNowPlaying -ErrorAction SilentlyContinue
+            Uninstall-Ciao $upgrade
+          }
       - name: Uninstall the smoke-test copy
         if: always()
         shell: pwsh

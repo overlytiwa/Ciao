@@ -3,7 +3,8 @@
 #include <cstdint>
 
 namespace ciao::now_playing {
-    void open_window(void *parent);
+    void append_tray_menu(void *menu);
+    bool handle_tray_menu(unsigned item);
     void begin(const void *session,bool audio_only);
     void clear();
     void end(const void *session);

@@ -35,8 +35,15 @@ int main() {
     require(match_artwork({-1,10},{-1,9})==artwork_source::none);
     require(match_artwork({-1,10},{-1,12})==artwork_source::none);
     require(match_artwork({-1,-1},{-1,-1})==artwork_source::none);
-    require(accepts_inline_cover(false,true,true,false,true));
-    require(accepts_inline_cover(true,false,false,false,false));
-    require(!accepts_inline_cover(false,false,false,false,false));
-    require(!accepts_inline_cover(true,true,false,false,true));
+    // An identifierless cover posted immediately after the current track,
+    // or immediately before the first title, can use same-stream request order.
+    require(match_artwork({-1,20},{-1,21})==artwork_source::adjacent);
+    require(match_artwork({-1,20},{-1,19},true)==artwork_source::adjacent);
+    require(match_artwork({-1,20},{-1,19},false)==artwork_source::none);
+    require(match_artwork({-1,20},{-1,18},true)==artwork_source::none);
+    require(match_artwork({400,20},{399,19},true)==artwork_source::none);
+    require(match_artwork({400,20},{400,19})==artwork_source::rtp);
+    require(same_track_metadata({"Song","Artist","Album"},{"Song","Artist",""}));
+    require(!same_track_metadata({"Song","Artist","Album"},{"Song","Someone else","Album"}));
+    require(!same_track_metadata({"Song","Artist","Album"},{"Song","Artist","Another edition"}));
 }

@@ -1,5 +1,13 @@
 # Ciao changelog
 
+## 1.5.2 (preview) - 2026-12-30
+
+- Choose Ciao from the iPhone’s normal AirPlay picker. Windows and Ripple publishing start automatically. The separate Playback Settings window has been removed.
+- The Ciao tray menu provides sharing, optional local cover consent, explicit Bluetooth device selection, and copyable diagnostics. Upgrades preserve the existing sharing preference and cover-cache consent.
+- Accept in-session AirPlay covers with matching RTP timestamps or corroborating RTSP request order. Publish the live cover to Windows and the read-only wallpaper feed and record the matching method in the feed. Prioritize the current track and discard ambiguous late covers.
+
+This is a prerelease. Installed Windows tests use synthetic AirPlay data. Artwork from the reported iPhone app, physical playback transitions, and the Ripple desktop wallpaper still require an end-to-end check. Windows Stop disconnects AirPlay. Use the iPhone for AirPlay play, pause and skip.
+
 ## 1.5.1 (preview) - 2026-12-28
 
 - Select Ciao from the iPhone’s AirPlay audio picker. Windows media controls and the local wallpaper feed update in the background.

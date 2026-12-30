@@ -1,6 +1,6 @@
 ﻿# SPDX-License-Identifier: GPL-3.0-or-later
 [CmdletBinding()]
-param([int]$ParentProcessId=0,[string]$Channel,[switch]$ValidateOnly,[switch]$ProbeSystemMedia,[switch]$ProbeAirPlayBackground,[switch]$ShowSettings,[string]$BuildExecutable)
+param([int]$ParentProcessId=0,[string]$Channel,[switch]$ValidateOnly,[switch]$ProbeSystemMedia,[switch]$ProbeAirPlayBackground,[switch]$ProbeUpgradePreferences,[string]$BuildExecutable)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 try {
@@ -33,16 +33,12 @@ try {
     [void]$result.CompiledAssembly
     if($ValidateOnly) { [CiaoNowPlaying.Program]::Validate(); exit 0 }
     if($ProbeSystemMedia) { [CiaoNowPlaying.Program]::ProbeSystemMedia((Join-Path $PSScriptRoot 'CiaoNowPlaying.exe')); exit 0 }
-    if($ProbeAirPlayBackground) { [CiaoNowPlaying.Program]::ProbeAirPlayBackground((Join-Path $PSScriptRoot 'CiaoNowPlaying.exe')); exit 0 }
+    if($ProbeAirPlayBackground -or $ProbeUpgradePreferences) { [CiaoNowPlaying.Program]::ProbeAirPlayBackground((Join-Path $PSScriptRoot 'CiaoNowPlaying.exe'),!$ProbeUpgradePreferences.IsPresent); exit 0 }
     if($ParentProcessId -le 0 -or $Channel -notmatch '^Local\\Ciao\.NowPlaying\.\{[0-9A-Fa-f-]{36}\}$') {
-        throw 'Open Now Playing from the Ciao tray menu.'
+        throw 'Ciao launches this background helper automatically.'
     }
-    [CiaoNowPlaying.Program]::Run($ParentProcessId,$Channel,$ShowSettings.IsPresent)
+    [CiaoNowPlaying.Program]::Run($ParentProcessId,$Channel)
 } catch {
-    if($ValidateOnly -or $ProbeSystemMedia -or $ProbeAirPlayBackground -or $BuildExecutable) { Write-Error $_; exit 1 }
-    if($ShowSettings) {
-        [void][Windows.Forms.MessageBox]::Show('Ciao could not open Playback settings. Try reinstalling Ciao if it keeps happening.',
-            'Ciao Playback Settings','OK','Error')
-    }
+    if($ValidateOnly -or $ProbeSystemMedia -or $ProbeAirPlayBackground -or $ProbeUpgradePreferences -or $BuildExecutable) { Write-Error $_; exit 1 }
     exit 1
 }

@@ -2,8 +2,7 @@
 
 Ordinary AirPlay audio publishes the current track in the background to
 Windows media controls and a read-only consumer feed. The user can turn off
-**Share with Windows media controls and local wallpapers** in Playback
-settings. The feed is a page-file-backed Windows memory mapping, available
+**Share with Windows and Ripple** in the Playback submenu of Ciao’s tray. The feed is a page-file-backed Windows memory mapping, available
 only to the publishing Windows user in that desktop session. Sharing opens no
 network listener, writes no snapshots to files, and accepts no commands. The
 separate saved-covers option stores its encrypted local cache only if enabled.
@@ -44,7 +43,7 @@ a mapped view.
 | `positionSeconds`, `durationSeconds` | Numbers in seconds, or null when unavailable. |
 | `observedAtUnixMs` | UTC Unix timestamp in milliseconds when Ciao created the snapshot. |
 | `artworkPngBase64` | Base64-encoded PNG thumbnail, or null. |
-| `artworkSource` | Optional. `airplay` means the receiver matched the cover by the sender’s RTP timestamp or inline track metadata. `airplay-adjacent-cover` means the sender omitted a shared identifier and the cover immediately followed the metadata on the same RTSP connection. Consumers should mark that association as provisional. `airplay-cache-metadata-match` means the user opted into local reuse and Ciao matched a previously received cover by title, artist, album, and duration. Consumers should label this as a saved metadata match. The field is absent when no cover is available. |
+| `artworkSource` | Optional. `airplay` means the receiver matched the cover by the sender’s RTP timestamp or inline track metadata. `airplay-adjacent-cover` means the sender omitted a shared identifier and the cover was adjacent to matching metadata on the same RTSP connection. A cover immediately before metadata is eligible only at the first track in the session if it has no shared timestamp. Consumers can distinguish RTSP order from an explicit sender track identifier. `airplay-cache-metadata-match` means the user opted into local reuse and Ciao matched a previously received cover by title, artist, album, and duration. Consumers should label this as a saved metadata match. The field is absent when no cover is available. |
 
 A consumer that already uses Windows System Media Transport Controls can
 enumerate sessions with `GlobalSystemMediaTransportControlsSessionManager`,
