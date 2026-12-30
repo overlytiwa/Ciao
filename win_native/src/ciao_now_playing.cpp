@@ -56,6 +56,9 @@ namespace ciao::now_playing {
             cover_rtp=32, cover_sequence=64, mismatched_rtp=128
         };
         std::uint32_t protocol_flags=0;
+#if defined(CIAO_NOW_PLAYING_RECEIVER_TEST)
+        bool suppress_worker=false;
+#endif
         // Commands go to the helper. Names from explicit Bluetooth discovery are
         // returned only to the existing receiver tray, in the same desktop session.
         struct shared_tray {
@@ -168,6 +171,9 @@ namespace ciao::now_playing {
         }
 
         void ensure_background() {
+#if defined(CIAO_NOW_PLAYING_RECEIVER_TEST)
+            if(suppress_worker) return;
+#endif
             if(child && WaitForSingleObject(child,0)==WAIT_OBJECT_0) close_handles();
             if(child) return;
             auto now=GetTickCount();
@@ -430,3 +436,43 @@ namespace ciao::now_playing {
         publish();
     }
 }
+
+#if defined(CIAO_NOW_PLAYING_RECEIVER_TEST)
+#include <cstdio>
+
+int main() {
+    using namespace ciao::now_playing;
+    suppress_worker=true;
+    const int sender=1,other_sender=2;
+    const std::uint8_t image[]={0x89,0x50,0x4e,0x47};
+    const char *first[]={"First track","Artist","Album"};
+    const char *second[]={"Second track","Artist","Album"};
+    const char *state_only[]={nullptr,nullptr,nullptr};
+    const auto verify=[](bool condition,const char *message) {
+        if(!condition) { std::fprintf(stderr,"%s\n",message); std::exit(1); }
+    };
+    begin(&sender,true);
+    on_artwork(&sender,image,sizeof(image),-1,8);
+    verify(art.empty(),"An identifierless cover was published before a track was known.");
+    on_now_playing(&sender,first,nullptr,nullptr,0,false,false,5,60,1,1,9);
+    verify(art.size()==sizeof(image) && art_kind==artwork_source::adjacent,
+           "A classic cover immediately before the first plist title did not bind.");
+    on_now_playing(&sender,state_only,nullptr,nullptr,0,false,false,7,-1,0,2,10);
+    verify(playback_state==2 && elapsed==7000 && art.size()==sizeof(image),
+           "A sender pause did not preserve the current cover and position.");
+    on_now_playing(&sender,state_only,nullptr,nullptr,0,false,false,7,-1,1,1,11);
+    verify(playback_state==1 && elapsed==7000,"A sender resume did not preserve the current position.");
+    on_artwork(&sender,image,sizeof(image),-1,13);
+    on_now_playing(&sender,second,nullptr,nullptr,0,false,false,0,70,1,1,14);
+    verify(art.empty(),"An ambiguous late cover carried across a track change.");
+    on_artwork(&sender,image,sizeof(image),-1,15);
+    verify(art_kind==artwork_source::adjacent && art.size()==sizeof(image),
+           "An identifierless classic cover immediately after plist track details did not bind.");
+    begin(&other_sender,true);
+    on_now_playing(&other_sender,second,nullptr,nullptr,0,false,false,0,70,1,1,14);
+    on_artwork(&sender,image,sizeof(image),-1,15);
+    verify(art.empty(),"A previous sender provided artwork for the same title in a new session.");
+    end(&other_sender);
+    verify(!playing_session && art.empty() && fields[0].empty(),"Disconnect did not clear the receiver track.");
+}
+#endif
